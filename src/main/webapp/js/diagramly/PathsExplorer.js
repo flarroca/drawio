@@ -106,9 +106,6 @@ PathsExplorer.prototype.routeDuration = 5;
  * Detect graph pan and zoom
  */
 PathsExplorer.prototype.graphChange = function () {
-	if (!this.hasSvgElement()) {
-		return;
-	}
 	const svgElement = this.getSvgElement();
 
 	// Removes play and stats on pan
@@ -136,9 +133,6 @@ PathsExplorer.prototype.graphChange = function () {
  * Pay animations, needs binding
  */
 PathsExplorer.prototype.playChange = function () {
-	if (!this.hasSvgElement()) {
-		return;
-	}
 	const svgElement = this.getSvgElement();
 
 	if (this.walk !== null) {
@@ -312,20 +306,9 @@ PathsExplorer.prototype.getPlayLegends = function (pathArrays, playSample, pathL
  * Stop play
  */
 PathsExplorer.prototype.stopChange = function () {
-	if (!this.hasSvgElement()) {
-		return;
-	}
 	const svgElement = this.getSvgElement();
 
-	if (this.play !== null) {
-		clearTimeout(this.play);
-	}
-	this.play = null;
-	this.playAt = null;
-	this.playRemaining = null;
-	document.getElementById('pePlayLabel').innerHTML = this.playButtonLabel;
-
-	if (this.pathArrays.play !== null) {
+	if ((this.play !== null || this.playAt !== null || this.playRemaining !== null) && (this.pathArrays !== null)) {
 		// Unpause animations if paused, end animations by setting current time to max duration plus set hidden delay
 		if (svgElement.animationsPaused()) {
 			svgElement.unpauseAnimations();
@@ -335,6 +318,14 @@ PathsExplorer.prototype.stopChange = function () {
 	} else {
 		this.setStatus('Nothing to stop');
 	}
+
+	if (this.play !== null) {
+		clearTimeout(this.play);
+	}
+	this.play = null;
+	this.playAt = null;
+	this.playRemaining = null;
+	document.getElementById('pePlayLabel').innerHTML = this.playButtonLabel;
 }
 
 /**
@@ -364,6 +355,27 @@ PathsExplorer.prototype.walkAnimate = function () {
 	this.walk.push(playLabel.animate(keyframe, options));
 	this.walk.push(statCheckboxLabel.animate(keyframe, options));
 	this.walk.push(routeCheckboxLabel.animate(keyframe, options));
+
+	// Stop play on walk
+	const svgElement = this.getSvgElement();
+	if ((this.play !== null || this.playAt !== null || this.playRemaining !== null) && (this.pathArrays !== null)) {
+
+		// Unpause animations if paused, end animations by setting current time to max duration plus set hidden delay
+		if (svgElement.animationsPaused()) {
+			svgElement.unpauseAnimations();
+		}
+		svgElement.setCurrentTime(this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed));
+	}
+	
+	if (this.play !== null) {
+		clearTimeout(this.play);
+	}
+	this.play = null;
+	this.playAt = null;
+	this.playRemaining = null;
+	document.getElementById('pePlayLabel').innerHTML = this.playButtonLabel;
+
+	this.setStatus("Ready to play");
 }
 
 /**
@@ -426,9 +438,6 @@ PathsExplorer.prototype.isRoute = function () {
  * Toggle stats
  */
 PathsExplorer.prototype.statChange = function (checked) {
-	if (!this.hasSvgElement()) {
-		return;
-	}
 	const svgElement = this.getSvgElement();
 
 	if (this.walk !== null) {
@@ -1424,20 +1433,6 @@ PathsExplorer.prototype.isReducedMotion = function () {
 	return window.matchMedia && window.matchMedia(
 		'(prefers-reduced-motion: reduce)').matches;
 };
-
-/**
- * Has SVG element
- */
-PathsExplorer.prototype.hasSvgElement = function () {
-	if (this.graphContainer === null) {
-		return false;
-	}
-	const svgElement = this.graphContainer.querySelector('svg');
-	if (svgElement !== null) {
-		return true;
-	}
-	return false;
-}
 
 /**
  * Get root element of SVG
