@@ -47,7 +47,6 @@ function PathsExplorer(srouceGraph, editorUi) {
 	this.routeChange = PathsExplorer.prototype.routeChange.bind(this);
 	this.maxDepthChange = PathsExplorer.prototype.maxDepthChange.bind(this);
 	this.maxVisitedChange = PathsExplorer.prototype.maxVisitedChange.bind(this);
-	this.durationChange = PathsExplorer.prototype.durationChange.bind(this);
 	this.speedChange = PathsExplorer.prototype.speedChange.bind(this);
 
 	this.close = PathsExplorer.prototype.close.bind(this);
@@ -490,15 +489,6 @@ PathsExplorer.prototype.maxVisitedChange = function (value) {
 };
 
 /**
- * Change duration
- */
-PathsExplorer.prototype.durationChange = function (value) {
-	this.setStatus('Duration changed to ' + value, 3);
-	this.duration = value;
-	this.walkAnimate();
-};
-
-/**
  * Change speed
  */
 PathsExplorer.prototype.speedChange = function (value) {
@@ -566,8 +556,8 @@ PathsExplorer.prototype.openDialog = function () {
 	const actions = this.createActions(this.playChange, this.stopChange, this.close);
 	this.container.appendChild(actions);
 
-	// Stats, routes, max depth, max visited, duration and speed
-	const parameters = this.createParameters(this.statChange, this.routeChange, this.maxDepthChange, this.maxVisitedChange, this.durationChange, this.speedChange);
+	// Stats, routes, max depth, max visited and speed
+	const parameters = this.createParameters(this.statChange, this.routeChange, this.maxDepthChange, this.maxVisitedChange, this.speedChange);
 	this.container.appendChild(parameters);
 
 	// Zoom in, out and reset buttons
@@ -670,7 +660,7 @@ PathsExplorer.prototype.createActions = function (play, stop, close) {
 /**
  * Creates parameters
  */
-PathsExplorer.prototype.createParameters = function (statChange, routeChange, maxDepthChange, maxVisitedChange, durationChange, speedChange) {
+PathsExplorer.prototype.createParameters = function (statChange, routeChange, maxDepthChange, maxVisitedChange, speedChange) {
 	const content = document.createElement('div');
 	content.classList.add('geFormatContent');
 	content.style.position = 'absolute';
@@ -692,10 +682,6 @@ PathsExplorer.prototype.createParameters = function (statChange, routeChange, ma
 	const maxVistedEntry = this.createEntry('Max visited per node');
 	this.createInputIntStepper(maxVistedEntry, 'peMaxVisitedInput', 'Max visited', maxVisitedChange, this.maxVisited, 1, 64);
 	section.appendChild(maxVistedEntry);
-
-	const durationEntry = this.createEntry('Duration');
-	this.createInputIntStepper(durationEntry, 'peDurationInput', 'Duration', durationChange, this.duration, 1, 99, 's');
-	section.appendChild(durationEntry);
 
 	const speedEntry = this.createEntry('Speed');
 	this.createInputIntStepper(speedEntry, 'peDurationInput', 'Speed', speedChange, this.speed, 1, 200, 'x');
@@ -2176,7 +2162,6 @@ PathsExplorer.prototype.animatePlayPathArrays = function (svgElement, pathArrays
 	const playGeometryElements = [];
 	for (var index = 0; index < pathArrays.play.paths.length; index++) {
 		const motionDuration = pathArrays.play.paths[index].duration;
-		// const duration = index < durations.length ? durations[index] : durations[durations.length];
 
 		const playScale = this.graph.view.scale;
 		const playRadius = 5 * playScale;

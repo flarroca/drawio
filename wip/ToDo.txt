@@ -68,6 +68,7 @@
         / Stats checkbox consolidation
         / Remove old route beheivour
         / Remove routes form path arrays
+        / Duration parameter not neccesary
         - Instead of circle animation show complete path stroke
         - Fix issues on shortest and longest width samples
         - Fix issues on missings and count with samples
@@ -91,7 +92,6 @@
         - Remove close button window
         - Minimize reposition at the original bottom position 
     - UI review
-        - Duration parameter not used
         - Paths window
         ? Stat detail on node click
     - Drawio integration
