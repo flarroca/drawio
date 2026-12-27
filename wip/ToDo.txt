@@ -66,8 +66,11 @@
     > Route animation eval
         x Stats legens include routes
         / Stats checkbox consolidation
-        - Remove old route beheivour
+        / Remove old route beheivour
+        / Remove routes form path arrays
         - Instead of circle animation show complete path stroke
+        - Fix issues on shortest and longest width samples
+        - Fix issues on missings and count with samples
     > Light walk
         > Light walk
             / Graph fase, for start and end
@@ -88,7 +91,6 @@
         - Remove close button window
         - Minimize reposition at the original bottom position 
     - UI review
-        - Fix issues with shortest and longest
         - Duration parameter not used
         - Paths window
         ? Stat detail on node click
