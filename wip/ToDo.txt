@@ -47,7 +47,7 @@
         / ≥ limit reached
         / ■ shortest route
         / ■ longest route
-    - UI improvements
+    > UI improvements
         / Missing edges and nodes
         / Path arrays consolidation
         / Shuffle edges on walk
@@ -62,11 +62,7 @@
         / Fix play issues on graph change
         / Scale play circle
         / Missing node legend
-        - Stats and route consolidation
-        - Fix issues with shortest and longest
-        - Duration parameter not used
-        ? Cycle rename to loop eval
-        ? Stat detail on node click
+        > Cycle rename to loop
     > Light walk
         > Light walk
             / Graph fase, for start and end
@@ -75,7 +71,14 @@
             ? Limit fases
         - Stat use of count maps
         - Addapt log window to light walk fases 
+        - Paths window 
         - Worker eval
+    - UI review
+        - Fix issues with shortest and longest
+        - Stats and route consolidation
+        - Duration parameter not used
+        - Paths window
+        ? Stat detail on node click
     - Drawio integration
         / Play icon on Toolbar.js
         / Move Editor.pathsImage to PathsExplorer.js
