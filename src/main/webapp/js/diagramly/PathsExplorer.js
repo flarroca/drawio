@@ -2145,71 +2145,124 @@ PathsExplorer.prototype.animatePlayPathArrays = function (svgElement, pathArrays
 		return false;
 	}
 
-	const defsElement = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
-	for (var index = 0; index < pathArrays.play.paths.length; index++) {
-		const path = pathArrays.play.paths[index].path;
+	if (this.isRoute()) {
+		// Animate paths as routes
+		const pathElements = [];
+		for (var index = 0; index < pathArrays.play.paths.length; index++) {
+			const path = pathArrays.play.paths[index].path;
 
-		const pathElement = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-		pathElement.setAttribute('id', 'pePlay' + index + 'Path');
-		pathElement.setAttribute('d', path);
-		defsElement.appendChild(pathElement);
-	}
-	playGeometryElement.appendChild(defsElement);
+			const animateDuration = duration * 1000;
+			const animateBegin = (animateDuration + 200) * index;
+			const setDuration = 200;
 
-	const playGeometryElements = [];
-	for (var index = 0; index < pathArrays.play.paths.length; index++) {
-		const motionDuration = pathArrays.play.paths[index].duration;
+			const pathElement = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+			pathElement.setAttribute('id', 'pePlay' + index + 'Path');
+			pathElement.setAttribute('d', path);
+			pathElement.setAttribute('fill', 'none');
+			pathElement.setAttribute('stroke', this.playColor);
+			pathElement.setAttribute('stroke-width', '3');
+			pathElement.setAttribute('stroke-dasharray', '100');
+			pathElement.setAttribute('stroke-dashoffset', '100');
+			pathElement.setAttribute('pathLength', '100');
 
-		const playScale = this.graph.view.scale;
-		const playRadius = 5 * playScale;
-		const playTextFontSize = 6 * playScale;
+			const animateElement = document.createElementNS('http://www.w3.org/2000/svg', 'animate');
+			animateElement.setAttribute('id', 'pePlay' + index + 'Animate');
+			animateElement.setAttribute('from', '100');
+			animateElement.setAttribute('to', '0');
+			animateElement.setAttribute('dur', animateDuration + 'ms');
+			animateElement.setAttribute('begin', animateBegin + 'ms');
+			animateElement.setAttribute('repeatCount', '1');
+			animateElement.setAttribute('attributeName', 'stroke-dashoffset');
 
-		const playGeometryElement = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-		playGeometryElement.id = 'pePlay' + index;
-		playGeometryElement.classList.add('pePlay');
-		playGeometryElements.push(playGeometryElement);
+			animateElement.setAttribute('fill', 'freeze');
+			animateElement.setAttribute('rotate', '0');
+			pathElement.appendChild(animateElement);
 
-		const circleElement = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-		circleElement.setAttribute('x', '0');
-		circleElement.setAttribute('y', '0');
-		circleElement.setAttribute('r', String(playRadius));
-		circleElement.setAttribute('fill', this.playColor);
-		playGeometryElement.appendChild(circleElement);
+			const setElement = document.createElementNS('http://www.w3.org/2000/svg', 'set');
+			setElement.setAttribute('attributeName', 'visibility');
+			setElement.setAttribute('to', 'hidden');
+			setElement.setAttribute('begin', 'pePlay' + index + 'Animate.end+' + setDuration + 'ms');
+			pathElement.appendChild(setElement);
 
-		const textElement = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-		textElement.setAttribute('x', '0');
-		textElement.setAttribute('y', '0');
-		textElement.setAttribute('fill', '#ffffff');
-		textElement.setAttribute('font-size', String(playTextFontSize) + 'px');
-		textElement.setAttribute('text-anchor', 'middle');
-		textElement.setAttribute('dominant-baseline', 'central');
-		textElement.textContent = String(index + 1);
-		playGeometryElement.appendChild(textElement);
+			pathElements.push(pathElement);
+		}
 
-		const animateMotionElement = document.createElementNS('http://www.w3.org/2000/svg', 'animateMotion');
-		animateMotionElement.setAttribute('id', 'pePlay' + index + 'Motion');
-		animateMotionElement.setAttribute('dur', motionDuration + 's');
-		animateMotionElement.setAttribute('repeatCount', '1');
-		animateMotionElement.setAttribute('fill', 'freeze');
-		animateMotionElement.setAttribute('rotate', '0');
-		playGeometryElement.appendChild(animateMotionElement);
+		// Reset animations and add all childs at once for syncronization
+		svgElement.setCurrentTime(0);
+		for (var index = 0; index < pathElements.length; index++) {
+			playGeometryElement.appendChild(pathElements[index]);
+		}
 
-		const mpathElement = document.createElementNS('http://www.w3.org/2000/svg', 'mpath');
-		mpathElement.setAttribute('href', '#pePlay' + index + 'Path');
-		animateMotionElement.appendChild(mpathElement);
+	} else {
 
-		const setDuration = Math.max(Math.round(duration / speed * 1000), 1);
-		const setElement = document.createElementNS('http://www.w3.org/2000/svg', 'set');
-		setElement.setAttribute('attributeName', 'visibility');
-		setElement.setAttribute('to', 'hidden');
-		setElement.setAttribute('begin', 'pePlay' + index + 'Motion.end+' + setDuration + 'ms');
-		playGeometryElement.appendChild(setElement);
-	}
+		// Animate circles 
+		const defsElement = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+		for (var index = 0; index < pathArrays.play.paths.length; index++) {
+			const path = pathArrays.play.paths[index].path;
 
-	// Reset animations and add all childs at once for syncronization
-	svgElement.setCurrentTime(0);
-	for (var index = 0; index < playGeometryElements.length; index++) {
-		playGeometryElement.appendChild(playGeometryElements[index]);
+			const pathElement = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+			pathElement.setAttribute('id', 'pePlay' + index + 'Path');
+			pathElement.setAttribute('d', path);
+
+			defsElement.appendChild(pathElement);
+		}
+		playGeometryElement.appendChild(defsElement);
+
+		const playGeometryElements = [];
+		for (var index = 0; index < pathArrays.play.paths.length; index++) {
+			const motionDuration = pathArrays.play.paths[index].duration;
+
+			const playScale = this.graph.view.scale;
+			const playRadius = 5 * playScale;
+			const playTextFontSize = 6 * playScale;
+
+			const playGeometryElement = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+			playGeometryElement.id = 'pePlay' + index;
+			playGeometryElement.classList.add('pePlay');
+			playGeometryElements.push(playGeometryElement);
+
+			const circleElement = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+			circleElement.setAttribute('x', '0');
+			circleElement.setAttribute('y', '0');
+			circleElement.setAttribute('r', String(playRadius));
+			circleElement.setAttribute('fill', this.playColor);
+			playGeometryElement.appendChild(circleElement);
+
+			const textElement = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+			textElement.setAttribute('x', '0');
+			textElement.setAttribute('y', '0');
+			textElement.setAttribute('fill', '#ffffff');
+			textElement.setAttribute('font-size', String(playTextFontSize) + 'px');
+			textElement.setAttribute('text-anchor', 'middle');
+			textElement.setAttribute('dominant-baseline', 'central');
+			textElement.textContent = String(index + 1);
+			playGeometryElement.appendChild(textElement);
+
+			const animateMotionElement = document.createElementNS('http://www.w3.org/2000/svg', 'animateMotion');
+			animateMotionElement.setAttribute('id', 'pePlay' + index + 'Motion');
+			animateMotionElement.setAttribute('dur', motionDuration + 's');
+			animateMotionElement.setAttribute('repeatCount', '1');
+			animateMotionElement.setAttribute('fill', 'freeze');
+			animateMotionElement.setAttribute('rotate', '0');
+			playGeometryElement.appendChild(animateMotionElement);
+
+			const mpathElement = document.createElementNS('http://www.w3.org/2000/svg', 'mpath');
+			mpathElement.setAttribute('href', '#pePlay' + index + 'Path');
+			animateMotionElement.appendChild(mpathElement);
+
+			const setDuration = Math.max(Math.round(duration / speed * 1000), 1);
+			const setElement = document.createElementNS('http://www.w3.org/2000/svg', 'set');
+			setElement.setAttribute('attributeName', 'visibility');
+			setElement.setAttribute('to', 'hidden');
+			setElement.setAttribute('begin', 'pePlay' + index + 'Motion.end+' + setDuration + 'ms');
+			playGeometryElement.appendChild(setElement);
+		}
+
+		// Reset animations and add all childs at once for syncronization
+		svgElement.setCurrentTime(0);
+		for (var index = 0; index < playGeometryElements.length; index++) {
+			playGeometryElement.appendChild(playGeometryElements[index]);
+		}
 	}
 
 	return true;

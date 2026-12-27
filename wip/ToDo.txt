@@ -63,13 +63,13 @@
         / Scale play circle
         / Missing node legend
         / Cycle rename to loop
-    > Route animation eval
+    - Route animation eval
         x Stats legens include routes
         / Stats checkbox consolidation
         / Remove old route beheivour
         / Remove routes form path arrays
         / Duration parameter not neccesary
-        - Instead of circle animation show complete path stroke
+        / Route path animation instead of circles
         - Fix issues on shortest and longest width samples
         - Fix issues on missings and count with samples
     > Light walk
