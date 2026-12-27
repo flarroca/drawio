@@ -247,7 +247,7 @@ PathsExplorer.prototype.getPlayStatus = function (label, pathArrays, playSample,
 	const playLegends = this.getPlayLegends(pathArrays, playSample, pathLimit, duration);
 
 	const playStatus = [];
-	for (let index = 0; index < playLegends.length; index++) {
+	for (var index = 0; index < playLegends.length; index++) {
 		const legend = playLegends[index];
 		playStatus.push(legend.status);
 	}
@@ -614,7 +614,7 @@ PathsExplorer.prototype.openDialog = function () {
 			windows.push(this.editorUi.menus.tagsWindow);
 		}
 
-		for (let i = 0; i < windows.length; i++) {
+		for (var i = 0; i < windows.length; i++) {
 			const windowAction = windows[i];
 			if (windowAction != null && windowAction.window != null && windowAction.window.isVisible()) {
 				this.hiddenWindows.push(windowAction.window);
@@ -1130,7 +1130,7 @@ PathsExplorer.prototype.handleWheel = function (event) {
 		return;
 	}
 
-	let factor = this.graph.zoomFactor || 1.2;
+	var factor = this.graph.zoomFactor || 1.2;
 
 	if (event.ctrlKey && Math.abs(event.deltaY) < 40 &&
 		Math.round(event.deltaY) != event.deltaY) {
@@ -1239,7 +1239,7 @@ PathsExplorer.prototype.createLogWindow = function () {
 		};
 
 		const addItems = function (nodes, ul, level) {
-			for (let i = 0; i < nodes.length; i++) {
+			for (var i = 0; i < nodes.length; i++) {
 				const li = createItem(nodes[i].cell,
 					graph.getTextOutlineDescription(nodes[i].cell), level, nodes[i].source);
 				ul.appendChild(li);
@@ -1406,7 +1406,7 @@ PathsExplorer.prototype.close = function () {
 	}
 
 	// Restore any original floating windows that were visible
-	for (let i = 0; i < this.hiddenWindows.length; i++) {
+	for (var i = 0; i < this.hiddenWindows.length; i++) {
 		this.hiddenWindows[i].setVisible(true);
 	}
 
@@ -2439,7 +2439,7 @@ PathsExplorer.prototype.getRouteStatus = function (label, pathArrays, routeSampl
 	const routeLegends = this.getEdgeLegends(pathArrays, routeSample);
 
 	const routeStatus = [];
-	for (let index = 0; index < routeLegends.length; index++) {
+	for (var index = 0; index < routeLegends.length; index++) {
 		const legend = routeLegends[index];
 		routeStatus.push(legend.status);
 	}
@@ -2546,7 +2546,7 @@ PathsExplorer.prototype.showRoutePathArrays = function (svgElement, pathArrays) 
 	// Existing route geometries toggle 
 	const routeGeometryElements = rootElement.querySelectorAll('#peRoutesGeometry, #peEdgesGeometry');
 	if (routeGeometryElements.length > 0) {
-		for (let index = 0; index < routeGeometryElements.length; index++) {
+		for (var index = 0; index < routeGeometryElements.length; index++) {
 			const geometryElement = routeGeometryElements[index];
 			if (geometryElement.hasAttribute('visibility') && geometryElement.getAttribute('visibility') === 'hidden') {
 				geometryElement.removeAttribute('visibility');
@@ -3157,7 +3157,7 @@ PathsExplorer.prototype.getStatStatus = function (pathArrays) {
 	const statLegends = this.getStatLegends(pathArrays);
 
 	const statStatus = [];
-	for (let index = 0; index < statLegends.length; index++) {
+	for (var index = 0; index < statLegends.length; index++) {
 		const legend = statLegends[index];
 		if (legend.status != null) {
 			statStatus.push(legend.status);
@@ -3303,7 +3303,7 @@ PathsExplorer.prototype.showStatPathArrays = function (svgElement, pathArrays) {
 		}
 
 		// Hide route geometries
-		for (let index = 0; index < routeGeometryElements.length; index++) {
+		for (var index = 0; index < routeGeometryElements.length; index++) {
 			const geometryElement = routeGeometryElements[index];
 			if (geometryElement.hasAttribute('visibility') && geometryElement.getAttribute('visibility') === 'hidden') {
 				geometryElement.removeAttribute('visibility');
