@@ -63,6 +63,7 @@
         / Scale play circle
         / Missing node legend
         / Cycle rename to loop
+        ? Stat detail on node click
     / Route animation eval
         x Stats legens include routes
         / Stats checkbox consolidation
@@ -77,16 +78,15 @@
         x Route gradient
         / Route stroke scale
     > Light walk
-        > Light walk
+        / Light walk
             / Graph fase, for start and end
             / No cycle fases
-            > Cycle fases
-            ? Limit fases
-        - Stat use of count maps
-        - Addapt log window to light walk fases 
-        - Paths window 
-        - Worker eval
-    - Paths window
+            / Cycle fases
+            x Limit fases
+        x Stat use of count maps
+        x Worker eval
+        - Light walk path maps encapsulation
+    > Paths window
         - Rename log window to Paths
         - Horizontal path, with label elipsis
         - Vertical path in a second level
@@ -95,10 +95,6 @@
         - Paths filter
         - Remove close button window
         - Minimize reposition at the original bottom position 
-    - UI review
-        - Fix issues on shortest and longest width samples
-        - Fix issues on missings and count with samples
-        ? Stat detail on node click
     - Drawio integration
         / Play icon on Toolbar.js
         / Move Editor.pathsImage to PathsExplorer.js
