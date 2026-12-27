@@ -77,7 +77,7 @@
         x Toogle checkbox label route or racing
         x Route gradient
         / Route stroke scale
-    > Light walk
+    / Light walk
         / Light walk
             / Graph fase, for start and end
             / No cycle fases
@@ -85,9 +85,9 @@
             x Limit fases
         x Stat use of count maps
         x Worker eval
-        > light walk separate algorithm
+        / light walk separate algorithm
     > Paths window
-        - Rename log window to Paths
+        > Rename log window to Paths
         - Horizontal path, with label elipsis
         - Vertical path in a second level
         - Edges in a third level
