@@ -2295,6 +2295,9 @@ PathsExplorer.prototype.removePlayPathArrays = function (svgElement) {
  * Toggle play path arrays by adding circles with animations
  */
 PathsExplorer.prototype.animatePlayPathArrays = function (svgElement, pathArrays, playSample, routeDuration, raceDuration, speed) {
+	if (pathArrays === null || pathArrays.paths.length <= 0) {
+		return false;
+	}
 	var rootElement = this.getRootElement(svgElement);
 
 	var playGeometryElement = rootElement.querySelector('#pePlayGeometry');
@@ -3077,6 +3080,9 @@ PathsExplorer.prototype.hideStatPathArrays = function (svgElement) {
  * Show stats in node labels
 */
 PathsExplorer.prototype.showStatPathArrays = function (svgElement, pathArrays) {
+	if (pathArrays === null || pathArrays.paths.length <= 0) {
+		return;
+	}
 	const rootElement = this.getRootElement(svgElement);
 
 	// Toggle stat labels and edge geometries
