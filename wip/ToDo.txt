@@ -47,7 +47,7 @@
         / ≥ limit reached
         / ■ shortest route
         / ■ longest route
-    > UI improvements
+    / UI improvements
         / Missing edges and nodes
         / Path arrays consolidation
         / Shuffle edges on walk
@@ -62,7 +62,12 @@
         / Fix play issues on graph change
         / Scale play circle
         / Missing node legend
-        > Cycle rename to loop
+        / Cycle rename to loop
+    > Route animation eval
+        x Stats legens include routes
+        / Stats checkbox consolidation
+        - Remove old route beheivour
+        - Instead of circle animation show complete path stroke
     > Light walk
         > Light walk
             / Graph fase, for start and end
@@ -73,9 +78,17 @@
         - Addapt log window to light walk fases 
         - Paths window 
         - Worker eval
+    - Paths window
+        - Copy log window
+        - Horizontal path, with label elipsis
+        - Vertical path in a second level
+        - Edges in a third level
+        - Paths pagination
+        - Paths filter
+        - Remove close button window
+        - Minimize reposition at the original bottom position 
     - UI review
         - Fix issues with shortest and longest
-        - Stats and route consolidation
         - Duration parameter not used
         - Paths window
         ? Stat detail on node click
