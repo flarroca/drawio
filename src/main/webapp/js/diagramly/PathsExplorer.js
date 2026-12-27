@@ -154,7 +154,7 @@ PathsExplorer.prototype.playChange = function () {
 			this.playRemaining = this.playRemaining - Math.ceil(performance.now() - this.playAt);
 			document.getElementById('pePlayLabel').innerHTML = this.playButtonLabel;
 
-			this.setStatus(this.getPlayStatus('Paused', this.pathArrays, this.playSample, this.pathLimit, Math.round(this.playRemaining / 1000)));
+			this.setStatus(this.getPlayStatus('Paused ' + (this.isRoute() ? 'routes' : 'racing') + ' for', this.pathArrays, this.playSample, this.pathLimit, Math.round(this.playRemaining / 1000)));
 		} else {
 			svgElement.unpauseAnimations();
 
@@ -173,9 +173,9 @@ PathsExplorer.prototype.playChange = function () {
 			document.getElementById('pePlayLabel').innerHTML = this.pauseButtonLabel;
 
 			this.setStatus(
-				this.getPlayStatus('Playing', this.pathArrays, this.playSample, this.pathLimit, Math.round(this.playRemaining / 1000)),
+				this.getPlayStatus('Playing ' + (this.isRoute() ? 'routes' : 'racing') + ' for', this.pathArrays, this.playSample, this.pathLimit, Math.round(this.playRemaining / 1000)),
 				Math.round(this.playRemaining / 1000),
-				this.getPlayStatus('Play ended', this.pathArrays, this.playSample, this.pathLimit, this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed)));
+				this.getPlayStatus('Play ' + (this.isRoute() ? 'routes' : 'racing') + ' ended for', this.pathArrays, this.playSample, this.pathLimit, this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed)));
 		}
 		return;
 	}
@@ -209,9 +209,9 @@ PathsExplorer.prototype.playChange = function () {
 
 	if (this.pathArrays !== null) {
 		this.setStatus(
-			this.getPlayStatus('Playing', this.pathArrays, this.playSample, this.pathLimit, this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed)),
+			this.getPlayStatus('Playing ' + (this.isRoute() ? 'routes' : 'racing') + ' for', this.pathArrays, this.playSample, this.pathLimit, this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed)),
 			this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed),
-			this.getPlayStatus('Play ended', this.pathArrays, this.playSample, this.pathLimit, this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed)));
+			this.getPlayStatus('Play ' + (this.isRoute() ? 'routes' : 'racing') + ' ended for', this.pathArrays, this.playSample, this.pathLimit, this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed)));
 
 		// Play timer start
 		this.play = setTimeout(() => {
@@ -314,7 +314,7 @@ PathsExplorer.prototype.stopChange = function () {
 			svgElement.unpauseAnimations();
 		}
 		svgElement.setCurrentTime(this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed));
-		this.setStatus(this.getPlayStatus('Stop', this.pathArrays, this.playSample, this.pathLimit, this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed)));
+		this.setStatus(this.getPlayStatus('Stop ' + (this.isRoute() ? 'routes' : 'racing') + ' for', this.pathArrays, this.playSample, this.pathLimit, this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed)));
 	} else {
 		this.setStatus('Nothing to stop');
 	}
@@ -2833,10 +2833,12 @@ PathsExplorer.prototype.createStatPathArrays = function (pathArrays, edgeSample)
 
 	// Lognest unique path array
 	const longestArray = [];
-	const longestSampleArrays = this.samplePathArrays(longestArrays, edgeSample);
-	for (var index = 0; index < longestSampleArrays.length; index++) {
-		const uniqueArray = this.uniqueArray(longestSampleArrays[index]);
-		longestArray.push(uniqueArray);
+	if (longestLength > shortestLength) { // only if longest is greater than shortest lenght
+		const longestSampleArrays = this.samplePathArrays(longestArrays, edgeSample);
+		for (var index = 0; index < longestSampleArrays.length; index++) {
+			const uniqueArray = this.uniqueArray(longestSampleArrays[index]);
+			longestArray.push(uniqueArray);
+		}
 	}
 
 	const maps = {
