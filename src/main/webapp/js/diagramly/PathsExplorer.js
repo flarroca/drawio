@@ -1714,7 +1714,7 @@ PathsExplorer.prototype.getPathArrays = function (pathMaps, maxDepth, maxVisited
 		this.updateLegends(legends);
 
 		console.debug(this.pathArrays);
-		console.warn('walk ' + Math.round(performance.now() - timing) + 'ms');
+		console.debug('walk ' + Math.round(performance.now() - timing) + 'ms');
 	}
 	return this.pathArrays;
 };
@@ -1742,13 +1742,13 @@ PathsExplorer.prototype.lightWalkPathMaps = function (pathMaps, pathLimit) {
 		console.error('Graph fase 0: no start node');
 		return false;
 	} else if (startNodes > 1) {
-		console.warn('Grpah fase 0: with ' + startNodes + ' start nodes');
+		console.debug('Grpah fase 0: with ' + startNodes + ' start nodes');
 	}
 	if (endNodes === 0) {
 		console.error('Grpah fase 0: no end node');
 		return false;
 	} else if (endNodes > 1) {
-		console.warn('Grpah fase 0: with ' + endNodes + ' end nodes');
+		console.debug('Grpah fase 0: with ' + endNodes + ' end nodes');
 	}
 
 	// No loop fase 1 start
@@ -1774,13 +1774,13 @@ PathsExplorer.prototype.lightWalkPathMaps = function (pathMaps, pathLimit) {
 				this.setStatus('Ready to play', 3);
 				return true;
 			} else {
-				// console.warn(pathArrays);
-				console.warn('No loop fase 1: reach end with depth ' + depth + ' with missing nodes');
+				// console.debug(pathArrays);
+				console.debug('No loop fase 1: reach end with depth ' + depth + ' with missing nodes');
 			}
 			break;
 		} else {
-			console.warn('No loop fase 1: dont reach end with depth ' + depth);
-			// console.warn(pathArrays);
+			console.debug('No loop fase 1: dont reach end with depth ' + depth);
+			// console.debug(pathArrays);
 		}
 	}
 
@@ -1803,12 +1803,12 @@ PathsExplorer.prototype.lightWalkPathMaps = function (pathMaps, pathLimit) {
 					this.setStatus('Ready to play', 3);
 					return true;
 				} else {
-					// console.warn(pathArrays);
-					console.warn('No loop fase 2: reach end with depth ' + depth + ' with missing nodes');
+					// console.debug(pathArrays);
+					console.debug('No loop fase 2: reach end with depth ' + depth + ' with missing nodes');
 				}
 			} else {
-				// console.warn(pathArrays);
-				console.warn('No loop fase 2: dont reach end with depth ' + depth);
+				// console.debug(pathArrays);
+				console.debug('No loop fase 2: dont reach end with depth ' + depth);
 			}
 		}
 	}
@@ -1816,11 +1816,11 @@ PathsExplorer.prototype.lightWalkPathMaps = function (pathMaps, pathLimit) {
 	// Loop fase 3 start
 	visited++;
 	// TODO: implement loop fase 3
-	console.warn('Loop fase 3: dont reach end with depth ' + depth + ' and visited 2');
+	console.debug('Loop fase 3: dont reach end with depth ' + depth + ' and visited 2');
 
 	// Limit fase 4 start
 	// TODO: implmement limit fase 4
-	// console.warn('Limit fase 4: dont reach end with depth ' + depth + ' and visited 2, light walk ' + Math.round(performance.now() - timing) + 'ms');
+	// console.debug('Limit fase 4: dont reach end with depth ' + depth + ' and visited 2, light walk ' + Math.round(performance.now() - timing) + 'ms');
 
 	// Default max visited 2 and max depth initial limit
 	this.setStatus('Try play', 3);

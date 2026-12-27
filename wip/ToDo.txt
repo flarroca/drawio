@@ -87,7 +87,7 @@
         - Paths window 
         - Worker eval
     - Paths window
-        - Copy log window
+        - Rename log window to Paths
         - Horizontal path, with label elipsis
         - Vertical path in a second level
         - Edges in a third level
