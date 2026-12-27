@@ -47,7 +47,7 @@
         / ≥ limit reached
         / ■ shortest route
         / ■ longest route
-    > UI improvements
+    - UI improvements
         / Missing edges and nodes
         / Path arrays consolidation
         / Shuffle edges on walk
@@ -61,7 +61,10 @@
         / Scale font size in edge counts
         / Fix play issues on graph change
         / Scale play circle
-        - Missing node legend and in status
+        / Missing node legend
+        - Stats and route consolidation
+        - Fix issues with shortest and longest
+        - Duration parameter not used
         ? Cycle rename to loop eval
         ? Stat detail on node click
     > Light walk

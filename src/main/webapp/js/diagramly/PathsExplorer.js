@@ -990,7 +990,7 @@ PathsExplorer.prototype.updateLegends = function (legends) {
 
 		const legendElement = document.createElement('span');
 		legendElement.style.display = 'inline-block';
-		legendElement.style.width = ((legendWidth + 1) * 8) + 'px';
+		legendElement.style.width = ((legendWidth + 2) * 8) + 'px';
 		legendElement.style.textAlign = 'left';
 		legendElement.style.color = legends[index].color;
 		legendElement.innerHTML = legends[index].symbol + legends[index].count;
@@ -1850,9 +1850,9 @@ PathsExplorer.prototype.lightWalkPathMaps = function (pathMaps, pathLimit) {
 				missingNodes = false;
 				// console.debug(pathArrays);
 				console.debug('No cycle fase 1: reach end with depth ' + depth + ' with no missing nodes, light walk ' + Math.round(performance.now() - timing) + 'ms');
-			
+
 				this.setMaxDepth(depth);
-				this.setMaxVisited(visited); 
+				this.setMaxVisited(visited);
 				this.setStatus('Ready to play', 3);
 				return true;
 			} else {
@@ -1866,8 +1866,8 @@ PathsExplorer.prototype.lightWalkPathMaps = function (pathMaps, pathLimit) {
 		}
 	}
 
+	// No cycle fase 2 start
 	if (reachEnd) {
-		// No cycle fase 2 start
 		depth++;
 		for (var index = depth; index < limitDepth; index++) {
 			const pathArrays = this.walkPathMaps(pathMaps, index, visited, pathLimit);
@@ -1879,9 +1879,9 @@ PathsExplorer.prototype.lightWalkPathMaps = function (pathMaps, pathLimit) {
 					depth = index;
 					// console.debug(pathArrays);
 					console.debug('No cycle fase 2: reach end with depth ' + depth + ' with no missing nodes, light walk ' + Math.round(performance.now() - timing) + 'ms');
-					
+
 					this.setMaxDepth(depth);
-					this.setMaxVisited(visited); 
+					this.setMaxVisited(visited);
 					this.setStatus('Ready to play', 3);
 					return true;
 				} else {
@@ -1902,11 +1902,11 @@ PathsExplorer.prototype.lightWalkPathMaps = function (pathMaps, pathLimit) {
 
 	// Limit fase 4 start
 	// TODO: implmement limit fase 4
-	console.warn('Limit fase 4: dont reach end with depth ' + depth + ' and visited 2, light walk ' + Math.round(performance.now() - timing) + 'ms');
+	// console.warn('Limit fase 4: dont reach end with depth ' + depth + ' and visited 2, light walk ' + Math.round(performance.now() - timing) + 'ms');
 
 	// Default max visited 2 and max depth initial limit
 	this.setStatus('Try play', 3);
-	this.setMaxDepth(limitDepth); 
+	this.setMaxDepth(limitDepth);
 	this.setMaxVisited(2);
 	return false;
 }
@@ -2270,7 +2270,7 @@ PathsExplorer.prototype.animatePlayPathArrays = function (svgElement, pathArrays
 		textElement.setAttribute('x', '0');
 		textElement.setAttribute('y', '0');
 		textElement.setAttribute('fill', '#ffffff');
-		textElement.setAttribute('font-size', String (playTextFontSize) + 'px');
+		textElement.setAttribute('font-size', String(playTextFontSize) + 'px');
 		textElement.setAttribute('text-anchor', 'middle');
 		textElement.setAttribute('dominant-baseline', 'central');
 		textElement.textContent = String(index + 1);
@@ -2482,7 +2482,7 @@ PathsExplorer.prototype.getRouteLegends = function (pathArrays, routeSample) {
 					: '1</span>&nbsp;missing'),
 			'symbol': this.statVisitLabel,
 			'count': pathArrays.routes.missings.size,
-			'label': (pathArrays.routes.counts.size > 1 ? 'missing edges' : 'missing edge'),
+			'label': (pathArrays.routes.missings.size > 1 ? 'missing edges' : 'missing edge'),
 			'color': this.statLabelColorMissingEdge
 		});
 
@@ -3121,6 +3121,7 @@ PathsExplorer.prototype.getStatLegends = function (pathArrays) {
 	const statLegends = [];
 
 	const statLabelVisitsCounts = pathArrays.stats.maps.visits.totalMap.size;
+	const statLabelMissingCounts = pathArrays.stats.missings.size;
 	const statLabelCyclesCounts = pathArrays.stats.maps.cycles.totalMap.size;
 	const statLabelMaxDepthsCounts = pathArrays.stats.maps.maxDepths.totalMap.size;
 	const statLabelMaxVisitedCounts = pathArrays.stats.maps.maxVisited.totalMap.size;
@@ -3131,28 +3132,43 @@ PathsExplorer.prototype.getStatLegends = function (pathArrays) {
 			'status': '<span style="color: ' + this.statLabelColorVisit + ';">' + this.statVisitLabel + statLabelVisitsCounts + '</span>&nbsp;visits',
 			'symbol': this.statVisitLabel,
 			'count': statLabelVisitsCounts,
-			'label': (pathArrays.routes.counts.size > 1 ? 'visited nodes' : 'visited node'),
+			'label': (statLabelVisitsCounts > 1 ? 'visited nodes' : 'visited node'),
 			'color': this.statLabelColorVisit
+		});
+	}
+
+	// Missing
+	console.debug(statLabelMissingCounts);
+	if (statLabelMissingCounts > 0) {
+		statLegends.push({
+			'status': '<span style="color: ' + this.statLabelColorMissingNode + ';">' + this.statVisitLabel + statLabelMissingCounts + '</span>&nbsp;' +
+				(statLabelMissingCounts > 1 ? 'missings' : 'missing'),
+			'symbol': this.statVisitLabel,
+			'count': statLabelMissingCounts,
+			'label': (statLabelMissingCounts > 1 ? 'missing nodes' : 'missing node'),
+			'color': this.statLabelColorMissingNode
 		});
 	}
 
 	// Cycles
 	if (statLabelCyclesCounts > 0) {
 		statLegends.push({
-			'status': '<span style="color: ' + this.statLabelColorCycle + ';">' + this.statCycleLabel + statLabelCyclesCounts + '</span>&nbsp;cycles',
+			'status': '<span style="color: ' + this.statLabelColorCycle + ';">' + this.statCycleLabel + statLabelCyclesCounts + '</span>&nbsp;' +
+				(statLabelCyclesCounts > 1 ? 'cycles' : 'cycle'),
 			'symbol': this.statCycleLabel,
 			'count': statLabelCyclesCounts,
-			'label': (pathArrays.routes.counts.size > 1 ? 'cycles nodes' : 'cycle node'),
+			'label': (statLabelCyclesCounts > 1 ? 'cycles nodes' : 'cycle node'),
 			'color': this.statLabelColorCycle
 		});
 	}
 
 	if (statLabelMaxDepthsCounts > 0) {
 		statLegends.push({
-			'status': '<span style="color: ' + this.statLabelColorMaxDepth + ';">' + this.statMaxDepthsLabel + statLabelMaxDepthsCounts + '</span>&nbsp;depths',
+			'status': '<span style="color: ' + this.statLabelColorMaxDepth + ';">' + this.statMaxDepthsLabel + statLabelMaxDepthsCounts + '</span>&nbsp;' +
+				(statLabelMaxDepthsCounts > 1 ? 'depths' : 'depth'),
 			'symbol': this.statMaxDepthsLabel,
 			'count': statLabelMaxDepthsCounts,
-			'label': (pathArrays.routes.counts.size > 1 ? 'max depth nodes' : 'max depth nodes'),
+			'label': (statLabelMaxDepthsCounts > 1 ? 'max depth nodes' : 'max depth nodes'),
 			'color': this.statLabelColorMaxDepth
 		});
 	}
@@ -3162,7 +3178,7 @@ PathsExplorer.prototype.getStatLegends = function (pathArrays) {
 			'status': '<span style="color: ' + this.statLabelColorMaxVisited + ';">' + this.statMaxVisitedLabel + statLabelMaxVisitedCounts + '</span>&nbsp;visited',
 			'symbol': this.statMaxVisitedLabel,
 			'count': statLabelMaxVisitedCounts,
-			'label': (pathArrays.routes.counts.size > 1 ? 'max visited nodes' : 'max visited node'),
+			'label': (statLabelMaxVisitedCounts > 1 ? 'max visited nodes' : 'max visited node'),
 			'color': this.statLabelColorMaxVisited
 		});
 	}
@@ -3202,8 +3218,9 @@ PathsExplorer.prototype.hideStatPathMaps = function (svgElement) {
  * Show stats in node labels
 */
 PathsExplorer.prototype.showStatPathMaps = function (svgElement, pathArrays) {
-	var rootElement = this.getRootElement(svgElement);
+	const rootElement = this.getRootElement(svgElement);
 
+	// If stats already shown hide them and return
 	const peStatElements = rootElement.querySelectorAll('div.peStat');
 	if (peStatElements.length > 0) {
 		for (const peStatElement of peStatElements) {
@@ -3212,6 +3229,7 @@ PathsExplorer.prototype.showStatPathMaps = function (svgElement, pathArrays) {
 		return;
 	}
 
+	// Missing nodes
 	index = 0;
 	for (const id of pathArrays.stats.missings) {
 		const labelElement = rootElement.querySelector('[data-cell-id="' + id + '-label"] foreignObject>div>div>div');
@@ -3243,6 +3261,7 @@ PathsExplorer.prototype.showStatPathMaps = function (svgElement, pathArrays) {
 		statElement.appendChild(missingNodeStatElement);
 	}
 
+	// Node visits
 	for (const [id, visitStat] of pathArrays.stats.labels.visits) {
 		const labelElement = rootElement.querySelector('[data-cell-id="' + id + '-label"] foreignObject>div>div>div');
 		if (!labelElement) {
@@ -3278,6 +3297,7 @@ PathsExplorer.prototype.showStatPathMaps = function (svgElement, pathArrays) {
 		}
 	}
 
+	// Max depth reach per node
 	for (const [id, maxDepthStat] of pathArrays.stats.labels.maxDepths) {
 		const labelElement = rootElement.querySelector('[data-cell-id="' + id + '-label"] foreignObject>div>div>div');
 		if (!labelElement) {
@@ -3308,6 +3328,7 @@ PathsExplorer.prototype.showStatPathMaps = function (svgElement, pathArrays) {
 		statElement.appendChild(maxDepthStatElement);
 	}
 
+	// Max visited per node
 	for (const [id, maxVisitedStat] of pathArrays.stats.labels.maxVisited) {
 		const labelElement = rootElement.querySelector('[data-cell-id="' + id + '-label"] foreignObject>div>div>div');
 		if (!labelElement) {
