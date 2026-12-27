@@ -63,27 +63,31 @@
         / Scale play circle
         / Missing node legend
         / Cycle rename to loop
-    - Route animation eval
+        ? Stat detail on node click
+    / Route animation eval
         x Stats legens include routes
         / Stats checkbox consolidation
         / Remove old route beheivour
         / Remove routes form path arrays
         / Duration parameter not neccesary
         / Route path animation instead of circles
-        - Fix issues on shortest and longest width samples
-        - Fix issues on missings and count with samples
-    > Light walk
-        > Light walk
+        / Route reset play on checkbox change
+        / Duration of route animation
+        / Defaut to route animation
+        x Toogle checkbox label route or racing
+        x Route gradient
+        / Route stroke scale
+    / Light walk
+        / Light walk
             / Graph fase, for start and end
             / No cycle fases
-            > Cycle fases
-            ? Limit fases
-        - Stat use of count maps
-        - Addapt log window to light walk fases 
-        - Paths window 
-        - Worker eval
-    - Paths window
-        - Copy log window
+            / Cycle fases
+            x Limit fases
+        x Stat use of count maps
+        x Worker eval
+        / light walk separate algorithm
+    > Paths window
+        > Rename log window to Paths
         - Horizontal path, with label elipsis
         - Vertical path in a second level
         - Edges in a third level
@@ -91,9 +95,6 @@
         - Paths filter
         - Remove close button window
         - Minimize reposition at the original bottom position 
-    - UI review
-        - Paths window
-        ? Stat detail on node click
     - Drawio integration
         / Play icon on Toolbar.js
         / Move Editor.pathsImage to PathsExplorer.js
@@ -107,6 +108,9 @@
         - Add play, stats and routes on generated SVG
         - Verify animations on generated SVG
         - Report on download
+    - Walk improvements
+        - Non recursive eval
+        - Worker eval
     - Test cases eval
         - Tests whidout starts and ends
         - Tests with no cycle
