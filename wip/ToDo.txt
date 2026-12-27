@@ -85,7 +85,7 @@
             x Limit fases
         x Stat use of count maps
         x Worker eval
-        - Light walk path maps encapsulation
+        > light walk separate algorithm
     > Paths window
         - Rename log window to Paths
         - Horizontal path, with label elipsis
@@ -108,6 +108,9 @@
         - Add play, stats and routes on generated SVG
         - Verify animations on generated SVG
         - Report on download
+    - Walk improvements
+        - Non recursive eval
+        - Worker eval
     - Test cases eval
         - Tests whidout starts and ends
         - Tests with no cycle
