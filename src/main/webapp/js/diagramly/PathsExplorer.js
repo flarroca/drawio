@@ -349,13 +349,10 @@ PathsExplorer.prototype.walkAnimate = function () {
 
 	const playLabel = document.getElementById('pePlayLabel');
 	const statCheckboxLabel = document.getElementById('peStatCheckboxLabel');
-	const routeCheckboxLabel = document.getElementById('peRouteCheckboxLabel');
 
 	this.walk = [];
 	this.walk.push(playLabel.animate(keyframe, options));
 	this.walk.push(statCheckboxLabel.animate(keyframe, options));
-	this.walk.push(routeCheckboxLabel.animate(keyframe, options));
-
 }
 
 /**
