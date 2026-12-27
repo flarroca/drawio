@@ -63,7 +63,7 @@
         / Scale play circle
         / Missing node legend
         / Cycle rename to loop
-    > Route animation eval
+    / Route animation eval
         x Stats legens include routes
         / Stats checkbox consolidation
         / Remove old route beheivour
@@ -75,7 +75,7 @@
         / Defaut to route animation
         x Toogle checkbox label route or racing
         x Route gradient
-        > Route stroke scale
+        / Route stroke scale
     > Light walk
         > Light walk
             / Graph fase, for start and end

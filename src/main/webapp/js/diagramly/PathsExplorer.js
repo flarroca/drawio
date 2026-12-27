@@ -2154,6 +2154,9 @@ PathsExplorer.prototype.animatePlayPathArrays = function (svgElement, pathArrays
 
 	if (this.isRoute()) {
 		// Animate paths as routes
+		const routeScale = this.graph.view.scale;
+		const routeStroke =  4.5 * routeScale;
+
 		const animateDuration = Math.round(routeDuration * 1000 / speed);
 		const setDuration = Math.round(200 / speed);
 
@@ -2168,7 +2171,7 @@ PathsExplorer.prototype.animatePlayPathArrays = function (svgElement, pathArrays
 			pathElement.setAttribute('d', path);
 			pathElement.setAttribute('fill', 'none');
 			pathElement.setAttribute('stroke', this.playColor);
-			pathElement.setAttribute('stroke-width', '3');
+			pathElement.setAttribute('stroke-width', routeStroke);
 			pathElement.setAttribute('stroke-dasharray', '100');
 			pathElement.setAttribute('stroke-dashoffset', '100');
 			pathElement.setAttribute('pathLength', '100');
@@ -3070,11 +3073,12 @@ PathsExplorer.prototype.showStatPathArrays = function (svgElement, pathArrays) {
 		statElement.appendChild(maxVisitedStatElement);
 	}
 
-	// Create edge geometry
+	// Create edge back geometry
 	const edgeBackGeometryElement = document.createElementNS('http://www.w3.org/2000/svg', 'g');
 	edgeBackGeometryElement.id = 'peEdgeBackGeometry';
 	rootElement.prepend(edgeBackGeometryElement);
 
+	// Longest edges at back
 	for (var index = 0; index < pathArrays.stats.longests.length; index++) {
 		const edgeArray = pathArrays.stats.longests[index];
 
@@ -3096,6 +3100,7 @@ PathsExplorer.prototype.showStatPathArrays = function (svgElement, pathArrays) {
 		}
 	}
 
+	// Shortest edges at back
 	for (var index = 0; index < pathArrays.stats.shortests.length; index++) {
 		const edgeArray = pathArrays.stats.shortests[index];
 
@@ -3117,7 +3122,7 @@ PathsExplorer.prototype.showStatPathArrays = function (svgElement, pathArrays) {
 		}
 	}
 
-	// Create edge geometry
+	// Create edge over geometry
 	const edgeOverGeometryElement = document.createElementNS('http://www.w3.org/2000/svg', 'g');
 	edgeOverGeometryElement.id = 'peEdgeOverGeometry';
 	rootElement.appendChild(edgeOverGeometryElement);
