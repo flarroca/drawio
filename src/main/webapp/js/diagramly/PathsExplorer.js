@@ -1863,18 +1863,18 @@ PathsExplorer.prototype.lightWalkPathMaps = function (pathMaps, pathLimit) {
 		}
 	}
 	if (startNodes === 0) {
-		console.error('Graph fase 0: no start node');
+		// console.debug('Graph fase 0: no start node');
 		this.setStatus('\u26A0 Need an start node to play');
 		return;
 	} else if (startNodes > 1) {
-		console.debug('Grpah fase 0: with ' + startNodes + ' start nodes');
+		// console.debug('Grpah fase 0: with ' + startNodes + ' start nodes');
 	}
 	if (endNodes === 0) {
-		console.error('Grpah fase 0: no end node');
+		// console.debug('Grpah fase 0: no end node');
 		this.setStatus('\u26A0 Need an end node to play');
 		return;
 	} else if (endNodes > 1) {
-		console.debug('Grpah fase 0: with ' + endNodes + ' end nodes');
+		// console.debug('Grpah fase 0: with ' + endNodes + ' end nodes');
 	}
 
 	// No loop fase 1 start
@@ -1885,7 +1885,7 @@ PathsExplorer.prototype.lightWalkPathMaps = function (pathMaps, pathLimit) {
 
 		if (pathArrays.limited > 0) {
 			// console.debug(pathArrays);
-			console.debug('No loop fase 1: limit reach with depth ' + depth + ' and visited 1');
+			// console.debug('No loop fase 1: limit reach with depth ' + depth + ' and visited 1');
 			break;
 		}
 		if (pathArrays.paths.length > 0) {
@@ -1893,7 +1893,7 @@ PathsExplorer.prototype.lightWalkPathMaps = function (pathMaps, pathLimit) {
 
 			if ((pathArrays.missings.nodeSet.size === 0) && (pathArrays.missings.edgeSet.size === 0)) {
 				// console.debug(pathArrays);
-				console.debug('No loop fase 1: reach end with max depth ' + depth + ' and visited 1 with no missing');
+				// console.debug('No loop fase 1: reach end with max depth ' + depth + ' and visited 1 with no missing');
 				console.debug('Light walk ' + Math.round(performance.now() - timing) + 'ms');
 
 				this.setMaxDepth(depth);
@@ -1902,12 +1902,12 @@ PathsExplorer.prototype.lightWalkPathMaps = function (pathMaps, pathLimit) {
 				return;
 			} else {
 				// console.debug(pathArrays);
-				console.debug('No loop fase 1: reach end with depth ' + depth + ' and visited 1 with missings');
+				// console.debug('No loop fase 1: reach end with depth ' + depth + ' and visited 1 with missings');
 			}
 			break;
 		} else {
 			// console.debug(pathArrays);
-			console.debug('No loop fase 1: dont reach end with depth ' + index);
+			// console.debug('No loop fase 1: dont reach end with depth ' + index);
 		}
 	}
 
@@ -1918,7 +1918,7 @@ PathsExplorer.prototype.lightWalkPathMaps = function (pathMaps, pathLimit) {
 
 		if (pathArrays.limited > 0) {
 			// console.debug(pathArrays);
-			console.debug('No loop fase 2: limit reach with depth ' + depth + ' and visited 1');
+			// console.debug('No loop fase 2: limit reach with depth ' + depth + ' and visited 1');
 			break;
 		}
 		if (pathArrays.paths.length > 0) {
@@ -1926,7 +1926,7 @@ PathsExplorer.prototype.lightWalkPathMaps = function (pathMaps, pathLimit) {
 			if ((pathArrays.missings.nodeSet.size === 0) && (pathArrays.missings.edgeSet.size === 0)) {
 				depth = index;
 				// console.debug(pathArrays);
-				console.debug('No loop fase 2: reach end with depth ' + depth + ' and visited 1 with no missing');
+				// console.debug('No loop fase 2: reach end with depth ' + depth + ' and visited 1 with no missing');
 				console.debug('Light walk ' + Math.round(performance.now() - timing) + 'ms');
 
 				this.setMaxDepth(depth);
@@ -1935,11 +1935,11 @@ PathsExplorer.prototype.lightWalkPathMaps = function (pathMaps, pathLimit) {
 				return true;
 			} else {
 				// console.debug(pathArrays);
-				console.debug('No loop fase 2: reach end with depth ' + depth + ' and visited 1 with missings');
+				// console.debug('No loop fase 2: reach end with depth ' + depth + ' and visited 1 with missings');
 			}
 		} else {
 			// console.debug(pathArrays);
-			console.debug('No loop fase 2: dont reach end with depth ' + index + ' and visited 1');
+			// console.debug('No loop fase 2: dont reach end with depth ' + index + ' and visited 1');
 		}
 	}
 
@@ -1947,11 +1947,10 @@ PathsExplorer.prototype.lightWalkPathMaps = function (pathMaps, pathLimit) {
 	depth = 2;
 	for (var index = 2; index < limitDepth * 2; index++) {
 		const pathArrays = lightWalk(pathMaps, index, 2, pathLimit);
-		// const pathArrays = this.walkPathMaps(pathMaps, index, 2, pathLimit);
 
 		if (pathArrays.limited > 0) {
 			// console.debug(pathArrays);
-			console.debug('Loop fase 3: limit reach with depth ' + depth + ' and visited 2');
+			// console.debug('Loop fase 3: limit reach with depth ' + depth + ' and visited 2');
 			break;
 		}
 		if (pathArrays.paths.length > 0) {
@@ -1959,7 +1958,7 @@ PathsExplorer.prototype.lightWalkPathMaps = function (pathMaps, pathLimit) {
 
 			if ((pathArrays.missings.nodeSet.size === 0) && (pathArrays.missings.edgeSet.size === 0)) {
 				// console.debug(pathArrays);
-				console.debug('Loop fase 3: reach end with max depth ' + depth + ' and visited 2 with no missing');
+				// console.debug('Loop fase 3: reach end with max depth ' + depth + ' and visited 2 with no missing');
 				console.debug('Light walk ' + Math.round(performance.now() - timing) + 'ms');
 
 				this.setMaxDepth(depth);
@@ -1968,11 +1967,11 @@ PathsExplorer.prototype.lightWalkPathMaps = function (pathMaps, pathLimit) {
 				return;
 			} else {
 				// console.debug(pathArrays);
-				console.debug('Loop fase 3: reach end with max depth ' + depth + ' and visited 2 with missings');
+				// console.debug('Loop fase 3: reach end with max depth ' + depth + ' and visited 2 with missings');
 			}
 		} else {
 			// console.debug(pathArrays);
-			console.debug('Loop fase 3: dont reach end with max depth ' + index + ' and visited 2');
+			// console.debug('Loop fase 3: dont reach end with max depth ' + index + ' and visited 2');
 		}
 	}
 
