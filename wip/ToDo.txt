@@ -63,15 +63,18 @@
         / Scale play circle
         / Missing node legend
         / Cycle rename to loop
-    - Route animation eval
+    > Route animation eval
         x Stats legens include routes
         / Stats checkbox consolidation
         / Remove old route beheivour
         / Remove routes form path arrays
         / Duration parameter not neccesary
         / Route path animation instead of circles
-        - Fix issues on shortest and longest width samples
-        - Fix issues on missings and count with samples
+        / Route reset play on checkbox change
+        / Duration of route animation
+        / Defaut to route animation
+        > Route gradient
+        - Toogle checkbox label Route or Racing
     > Light walk
         > Light walk
             / Graph fase, for start and end
@@ -92,7 +95,8 @@
         - Remove close button window
         - Minimize reposition at the original bottom position 
     - UI review
-        - Paths window
+        - Fix issues on shortest and longest width samples
+        - Fix issues on missings and count with samples
         ? Stat detail on node click
     - Drawio integration
         / Play icon on Toolbar.js

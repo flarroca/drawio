@@ -30,7 +30,7 @@ function PathsExplorer(srouceGraph, editorUi) {
 
 	this.edgeSample = 64;
 
-	this.route = false;
+	this.route = true;
 	this.stat = false;
 
 	this.setStatus = PathsExplorer.prototype.setStatus.bind(this);
@@ -96,6 +96,12 @@ PathsExplorer.prototype.statVisitLabel = '#';
 PathsExplorer.prototype.statLoopLabel = '\ud83d\uddd8';
 PathsExplorer.prototype.statMaxDepthsLabel = '\u2715';
 PathsExplorer.prototype.statMaxVisitedLabel = '\u2297';
+
+/**
+ * Labels
+ */
+
+PathsExplorer.prototype.routeSpeed = 6;
 
 /**
  * Detect graph pan and zoom
@@ -196,7 +202,8 @@ PathsExplorer.prototype.playChange = function () {
 				this.speed),
 			this.playSample,
 			this.duration,
-			this.speed
+			this.speed,
+			this.routeSpeed
 		);
 
 	if (animate) {
@@ -232,7 +239,10 @@ PathsExplorer.prototype.playChange = function () {
  * Play status 
  */
 PathsExplorer.prototype.getPlayMaxDuration = function (pathArrays, duration, speed) {
-	return pathArrays.play.maxDuration + Math.max(Math.round(duration / speed * 1000), 1) / 1000;
+	if (this.isRoute()) {
+		return Math.round((Math.round((duration * this.routeSpeed / speed)) + Math.round(200 / speed) / 1000) * pathArrays.play.paths.length);
+	}
+	return Math.round(pathArrays.play.maxDuration + Math.max(Math.round(duration / speed * 1000), 1) / 1000);
 }
 
 /**
@@ -349,10 +359,12 @@ PathsExplorer.prototype.walkAnimate = function () {
 
 	const playLabel = document.getElementById('pePlayLabel');
 	const statCheckboxLabel = document.getElementById('peStatCheckboxLabel');
+	const routeCheckboxLabel = document.getElementById('peRouteCheckboxLabel');
 
 	this.walk = [];
 	this.walk.push(playLabel.animate(keyframe, options));
 	this.walk.push(statCheckboxLabel.animate(keyframe, options));
+	this.walk.push(routeCheckboxLabel.animate(keyframe, options));
 }
 
 /**
@@ -372,7 +384,8 @@ PathsExplorer.prototype.clearWalk = function () {
  * Toggle rotues
  */
 PathsExplorer.prototype.routeChange = function (checked) {
-	this.route = true;
+	this.route = checked;
+	this.walkAnimate();
 };
 
 /**
@@ -493,7 +506,6 @@ PathsExplorer.prototype.speedChange = function (value) {
 	this.speed = value;
 	this.walkAnimate();
 };
-
 
 /**
  * Add a button to the toolbar, using a encoded SVG image, 
@@ -668,8 +680,8 @@ PathsExplorer.prototype.createParameters = function (statChange, routeChange, ma
 	content.appendChild(section);
 
 	const checkBoxEntry = this.createEntry('Checkbox');
-	this.createCheckbox(checkBoxEntry, 'peStatCheckbox', 'Stats', statChange);
-	this.createCheckbox(checkBoxEntry, 'peRouteCheckbox', 'Routes', routeChange);
+	this.createCheckbox(checkBoxEntry, 'peStatCheckbox', 'Stats', statChange, this.stat);
+	this.createCheckbox(checkBoxEntry, 'peRouteCheckbox', 'Routes', routeChange, this.route);
 	section.appendChild(checkBoxEntry);
 
 	const maxDepthEntry = this.createEntry("Max depth per path");
@@ -712,12 +724,13 @@ PathsExplorer.prototype.createEntry = function (label) {
 /**
  * Create a checkbox in an entry
  */
-PathsExplorer.prototype.createCheckbox = function (entry, id, name, change) {
+PathsExplorer.prototype.createCheckbox = function (entry, id, name, change, init) {
 	const input = document.createElement('input');
 	input.id = id;
 	input.type = 'checkbox';
 	input.style.fontSize = '12px';
 	input.style.margin = '0 4px 0 0';
+	input.checked = init;
 	entry.appendChild(input);
 
 	mxEvent.addListener(input, 'change', function (event) {
@@ -2131,7 +2144,7 @@ PathsExplorer.prototype.removePlayPathArrays = function (svgElement) {
 /**
  * Toggle play path arrays by adding circles with animations
  */
-PathsExplorer.prototype.animatePlayPathArrays = function (svgElement, pathArrays, playSample, duration, speed) {
+PathsExplorer.prototype.animatePlayPathArrays = function (svgElement, pathArrays, playSample, duration, speed, routeSpeed) {
 	var rootElement = this.getRootElement(svgElement);
 
 	var playGeometryElement = rootElement.querySelector('#pePlayGeometry');
@@ -2147,13 +2160,14 @@ PathsExplorer.prototype.animatePlayPathArrays = function (svgElement, pathArrays
 
 	if (this.isRoute()) {
 		// Animate paths as routes
+		const animateDuration = Math.round(duration * routeSpeed * 1000 / speed);
+		const setDuration = Math.round(200 / speed);
+
 		const pathElements = [];
 		for (var index = 0; index < pathArrays.play.paths.length; index++) {
 			const path = pathArrays.play.paths[index].path;
 
-			const animateDuration = duration * 1000;
-			const animateBegin = (animateDuration + 200) * index;
-			const setDuration = 200;
+			const animateBegin = (animateDuration + setDuration) * index;
 
 			const pathElement = document.createElementNS('http://www.w3.org/2000/svg', 'path');
 			pathElement.setAttribute('id', 'pePlay' + index + 'Path');
@@ -2208,13 +2222,13 @@ PathsExplorer.prototype.animatePlayPathArrays = function (svgElement, pathArrays
 		}
 		playGeometryElement.appendChild(defsElement);
 
+		const playScale = this.graph.view.scale;
+		const playRadius = 5 * playScale;
+		const playTextFontSize = 6 * playScale;
+
 		const playGeometryElements = [];
 		for (var index = 0; index < pathArrays.play.paths.length; index++) {
 			const motionDuration = pathArrays.play.paths[index].duration;
-
-			const playScale = this.graph.view.scale;
-			const playRadius = 5 * playScale;
-			const playTextFontSize = 6 * playScale;
 
 			const playGeometryElement = document.createElementNS('http://www.w3.org/2000/svg', 'g');
 			playGeometryElement.id = 'pePlay' + index;
@@ -2812,7 +2826,6 @@ PathsExplorer.prototype.getStatLegends = function (pathArrays) {
 	}
 
 	// Missing
-	console.debug(statLabelMissingCounts);
 	if (statLabelMissingCounts > 0) {
 		statLegends.push({
 			'status': '<span style="color: ' + this.statLabelColorMissingNode + ';">' + this.statVisitLabel + statLabelMissingCounts + '</span>&nbsp;' +
@@ -2875,7 +2888,7 @@ PathsExplorer.prototype.removeStatPathArrays = function (svgElement) {
 	}
 
 	// Remove edge geometries
-	const edgeGeometryElements = rootElement.querySelectorAll('#peEdgeOverGeometry, #peEdgesUnderGeometry');
+	const edgeGeometryElements = rootElement.querySelectorAll('#peEdgeBackGeometry, #peEdgeOverGeometry');
 	if (edgeGeometryElements.length > 0) {
 		for (var index = 0; index < edgeGeometryElements.length; index++) {
 			edgeGeometryElements[index].remove();
@@ -2898,7 +2911,7 @@ PathsExplorer.prototype.hideStatPathArrays = function (svgElement) {
 	}
 
 	// Hide edge geometries
-	const edgeGeometryElements = rootElement.querySelectorAll('#peEdgeOverGeometry, #peEdgesUnderGeometry');
+	const edgeGeometryElements = rootElement.querySelectorAll('#peEdgeBackGeometry, #peEdgeOverGeometry');
 	if (edgeGeometryElements.length > 0) {
 		for (var index = 0; index < edgeGeometryElements.length; index++) {
 			edgeGeometryElements[index].setAttribute('visibility', 'hidden');
@@ -2914,7 +2927,7 @@ PathsExplorer.prototype.showStatPathArrays = function (svgElement, pathArrays) {
 
 	// Toggle stat labels and edge geometries
 	const peStatElements = rootElement.querySelectorAll('div.peStat');
-	const edgeGeometryElements = rootElement.querySelectorAll('#peEdgeOverGeometry, #peEdgesUnderGeometry');
+	const edgeGeometryElements = rootElement.querySelectorAll('#peEdgeBackGeometry, #peEdgeOverGeometry');
 	if ((peStatElements.length > 0) || (edgeGeometryElements.length > 0)) {
 
 		// Hide stat labels
@@ -3063,9 +3076,9 @@ PathsExplorer.prototype.showStatPathArrays = function (svgElement, pathArrays) {
 	}
 
 	// Create edge geometry
-	const edgeOverGeometryElement = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-	edgeOverGeometryElement.id = 'peEdgeOverGeometry';
-	rootElement.prepend(edgeOverGeometryElement);
+	const edgeBackGeometryElement = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+	edgeBackGeometryElement.id = 'peEdgeBackGeometry';
+	rootElement.prepend(edgeBackGeometryElement);
 
 	for (var index = 0; index < pathArrays.stats.longests.length; index++) {
 		const edgeArray = pathArrays.stats.longests[index];
@@ -3084,7 +3097,7 @@ PathsExplorer.prototype.showStatPathArrays = function (svgElement, pathArrays) {
 			longestEdgeElement.setAttribute('fill', 'none');
 			longestEdgeElement.setAttribute('stroke-width', longestStrokeWidth);
 			longestEdgeElement.setAttribute('stroke', this.statLabelColorLongest);
-			edgeOverGeometryElement.appendChild(longestEdgeElement);
+			edgeBackGeometryElement.appendChild(longestEdgeElement);
 		}
 	}
 
@@ -3105,14 +3118,14 @@ PathsExplorer.prototype.showStatPathArrays = function (svgElement, pathArrays) {
 			shortestEdgeElement.setAttribute('fill', 'none');
 			shortestEdgeElement.setAttribute('stroke-width', shortestStrokeWidth);
 			shortestEdgeElement.setAttribute('stroke', this.statLabelColorShortest);
-			edgeOverGeometryElement.appendChild(shortestEdgeElement);
+			edgeBackGeometryElement.appendChild(shortestEdgeElement);
 		}
 	}
 
 	// Create edge geometry
-	const edgeUnderGeometryElement = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-	edgeUnderGeometryElement.id = 'peEdgesUnderGeometry';
-	rootElement.appendChild(edgeUnderGeometryElement);
+	const edgeOverGeometryElement = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+	edgeOverGeometryElement.id = 'peEdgeOverGeometry';
+	rootElement.appendChild(edgeOverGeometryElement);
 
 	// Edges count
 	var index = 0;
@@ -3163,7 +3176,7 @@ PathsExplorer.prototype.showStatPathArrays = function (svgElement, pathArrays) {
 		edgeTextElement.setAttribute('font-size', edgeTextFontSize + 'px');
 		edgeTextElement.setAttribute('fill', this.statLabelColorVisit); //  'light-dark(#000000, var(--ge-light-color, #ffffff))'
 		edgeTextElement.textContent = this.statVisitLabel + String(count);
-		edgeUnderGeometryElement.appendChild(edgeTextElement);
+		edgeOverGeometryElement.appendChild(edgeTextElement);
 
 		index++;
 	}
@@ -3218,7 +3231,7 @@ PathsExplorer.prototype.showStatPathArrays = function (svgElement, pathArrays) {
 		edgeTextElement.setAttribute('font-size', edgeTextFontSize + 'px');
 		edgeTextElement.setAttribute('fill', this.statLabelColorMissingEdge);
 		edgeTextElement.textContent = this.statVisitLabel + '0';
-		edgeUnderGeometryElement.appendChild(edgeTextElement);
+		edgeOverGeometryElement.appendChild(edgeTextElement);
 
 		index++;
 	}
