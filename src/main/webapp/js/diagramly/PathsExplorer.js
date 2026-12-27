@@ -11,11 +11,6 @@ function PathsExplorer(srouceGraph, editorUi) {
 	this.logWindow = null;
 	this.hiddenWindows = [];
 
-	this.maxDepth = 21;
-	this.maxVisited = 2;
-	this.duration = 1;
-	this.speed = 2;
-
 	this.pathMaps = null;
 	this.pathArrays = null;
 	this.pathLimit = 36864 // 192^2
@@ -29,6 +24,10 @@ function PathsExplorer(srouceGraph, editorUi) {
 	this.playSample = 192;
 
 	this.edgeSample = 64;
+
+	this.maxDepth = 21;
+	this.maxVisited = 2;
+	this.speed = 2;
 
 	this.route = true;
 	this.stat = false;
@@ -98,10 +97,10 @@ PathsExplorer.prototype.statMaxDepthsLabel = '\u2715';
 PathsExplorer.prototype.statMaxVisitedLabel = '\u2297';
 
 /**
- * Labels
+ * Durations
  */
-
-PathsExplorer.prototype.routeSpeed = 6;
+PathsExplorer.prototype.raceDuration = 1;
+PathsExplorer.prototype.routeDuration = 5;
 
 /**
  * Detect graph pan and zoom
@@ -127,7 +126,7 @@ PathsExplorer.prototype.graphChange = function () {
 				this.pathLimit,
 				this.edgeSample,
 				this.playSample,
-				this.duration,
+				this.raceDuration,
 				this.speed)
 		);
 	}
@@ -182,7 +181,7 @@ PathsExplorer.prototype.playChange = function () {
 			this.setStatus(
 				this.getPlayStatus('Playing', this.pathArrays, this.playSample, this.pathLimit, Math.round(this.playRemaining / 1000)),
 				Math.round(this.playRemaining / 1000),
-				this.getPlayStatus('Play ended', this.pathArrays, this.playSample, this.pathLimit, this.getPlayMaxDuration(this.pathArrays, this.duration, this.speed)));
+				this.getPlayStatus('Play ended', this.pathArrays, this.playSample, this.pathLimit, this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed)));
 		}
 		return;
 	}
@@ -198,12 +197,12 @@ PathsExplorer.prototype.playChange = function () {
 				this.pathLimit,
 				this.edgeSample,
 				this.playSample,
-				this.duration,
+				this.raceDuration,
 				this.speed),
 			this.playSample,
-			this.duration,
-			this.speed,
-			this.routeSpeed
+			this.routeDuration,
+			this.raceDuration,
+			this.speed
 		);
 
 	if (animate) {
@@ -216,9 +215,9 @@ PathsExplorer.prototype.playChange = function () {
 
 	if (this.pathArrays !== null) {
 		this.setStatus(
-			this.getPlayStatus('Playing', this.pathArrays, this.playSample, this.pathLimit, this.getPlayMaxDuration(this.pathArrays, this.duration, this.speed)),
-			this.getPlayMaxDuration(this.pathArrays, this.duration, this.speed),
-			this.getPlayStatus('Play ended', this.pathArrays, this.playSample, this.pathLimit, this.getPlayMaxDuration(this.pathArrays, this.duration, this.speed)));
+			this.getPlayStatus('Playing', this.pathArrays, this.playSample, this.pathLimit, this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed)),
+			this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed),
+			this.getPlayStatus('Play ended', this.pathArrays, this.playSample, this.pathLimit, this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed)));
 
 		// Play timer start
 		this.play = setTimeout(() => {
@@ -226,9 +225,9 @@ PathsExplorer.prototype.playChange = function () {
 			this.playAt = null;
 			this.playRemaining = null;
 			document.getElementById('pePlayLabel').innerHTML = this.playButtonLabel;
-		}, Math.round(this.getPlayMaxDuration(this.pathArrays, this.duration, this.speed) * 1000));
+		}, Math.round(this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed) * 1000));
 		this.playAt = performance.now();
-		this.playRemaining = Math.round(this.getPlayMaxDuration(this.pathArrays, this.duration, this.speed) * 1000);
+		this.playRemaining = Math.round(this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed) * 1000);
 		document.getElementById('pePlayLabel').innerHTML = this.pauseButtonLabel;
 	} else {
 		this.setStatus('Nothing to play');
@@ -238,18 +237,18 @@ PathsExplorer.prototype.playChange = function () {
 /**
  * Play status 
  */
-PathsExplorer.prototype.getPlayMaxDuration = function (pathArrays, duration, speed) {
+PathsExplorer.prototype.getPlayMaxDuration = function (pathArrays, routeDuration, raceDuration, speed) {
 	if (this.isRoute()) {
-		return Math.round((Math.round((duration * this.routeSpeed / speed)) + Math.round(200 / speed) / 1000) * pathArrays.play.paths.length);
+		return Math.round((Math.round((routeDuration / speed)) + Math.round(200 / speed) / 1000) * pathArrays.play.paths.length);
 	}
-	return Math.round(pathArrays.play.maxDuration + Math.max(Math.round(duration / speed * 1000), 1) / 1000);
+	return Math.round(pathArrays.play.maxDuration + Math.max(Math.round(raceDuration / speed * 1000), 1) / 1000);
 }
 
 /**
  * Play status 
  */
-PathsExplorer.prototype.getPlayStatus = function (label, pathArrays, playSample, pathLimit, duration) {
-	const playLegends = this.getPlayLegends(pathArrays, playSample, pathLimit, duration);
+PathsExplorer.prototype.getPlayStatus = function (label, pathArrays, playSample, pathLimit, playDuration) {
+	const playLegends = this.getPlayLegends(pathArrays, playSample, pathLimit, playDuration);
 
 	const playStatus = [];
 	for (var index = 0; index < playLegends.length; index++) {
@@ -259,7 +258,7 @@ PathsExplorer.prototype.getPlayStatus = function (label, pathArrays, playSample,
 
 	// Duration tail
 	playStatus.push(
-		'paths (' + Math.round(duration) + 's)');
+		'paths (' + Math.round(playDuration) + 's)');
 
 	return label + ' ' + playStatus.join('&nbsp;');
 };
@@ -331,8 +330,8 @@ PathsExplorer.prototype.stopChange = function () {
 		if (svgElement.animationsPaused()) {
 			svgElement.unpauseAnimations();
 		}
-		svgElement.setCurrentTime(this.getPlayMaxDuration(this.pathArrays, this.duration, this.speed));
-		this.setStatus(this.getPlayStatus('Stop', this.pathArrays, this.playSample, this.pathLimit, this.getPlayMaxDuration(this.pathArrays, this.duration, this.speed)));
+		svgElement.setCurrentTime(this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed));
+		this.setStatus(this.getPlayStatus('Stop', this.pathArrays, this.playSample, this.pathLimit, this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed)));
 	} else {
 		this.setStatus('Nothing to stop');
 	}
@@ -455,7 +454,7 @@ PathsExplorer.prototype.statChange = function (checked) {
 			this.pathLimit,
 			this.edgeSample,
 			this.playSample,
-			this.duration,
+			this.raceDuration,
 			this.speed)
 	);
 	if (this.pathArrays !== null) {
@@ -1703,14 +1702,14 @@ PathsExplorer.prototype.createNode = function (id, label, style, order, path = n
 /**
  * Get path arrays lazy
  */
-PathsExplorer.prototype.getPathArrays = function (pathMaps, maxDepth, maxVisited, pathLimit, edgeSample, playSample, duration, speed) {
+PathsExplorer.prototype.getPathArrays = function (pathMaps, maxDepth, maxVisited, pathLimit, edgeSample, playSample, raceDuration, speed) {
 	if (this.pathArrays === null) {
 		const timing = performance.now();
 		this.pathArrays = this.walkPathMaps(pathMaps, maxDepth, maxVisited, pathLimit);
 
 		this.createCountPathArrays(this.pathMaps, this.pathArrays);
 		this.createStatPathArrays(this.pathArrays, edgeSample);
-		this.createPlayPathArrays(this.pathArrays, playSample, duration, speed);
+		this.createPlayPathArrays(this.pathArrays, playSample, raceDuration, speed);
 
 		const playLegends = this.getPlayLegends(this.pathArrays, playSample, pathLimit);
 		const statLegends = this.getStatLegends(this.pathArrays);
@@ -1998,14 +1997,14 @@ PathsExplorer.prototype.linkPathArrays = function (svgElement) {
 	}
 	if (this.pathArrays !== null) {
 		this.createStatPathArrays(this.pathArrays, this.edgeSample);
-		this.createPlayPathArrays(this.pathArrays, this.playSample, this.duration, this.speed);
+		this.createPlayPathArrays(this.pathArrays, this.playSample, this.raceDuration, this.speed);
 	}
 };
 
 /**
  * Create play path arrays
  */
-PathsExplorer.prototype.createPlayPathArrays = function (pathArrays, playSample, duration, speed) {
+PathsExplorer.prototype.createPlayPathArrays = function (pathArrays, playSample, raceDuration, speed) {
 
 	// Sample evenly
 	const samplePathsArrays = this.samplePathArrays(pathArrays.paths, playSample);
@@ -2029,7 +2028,7 @@ PathsExplorer.prototype.createPlayPathArrays = function (pathArrays, playSample,
 				} else {
 					linearPathArray.push(path.replace(/^M/, 'L'));
 				}
-				linearDuration += duration;
+				linearDuration += raceDuration;
 			}
 
 			const node = pathArray[pathIndex].node;
@@ -2041,7 +2040,7 @@ PathsExplorer.prototype.createPlayPathArrays = function (pathArrays, playSample,
 				} else {
 					linearPathArray.push(path.replace(/^M/, 'L'));
 				}
-				linearDuration += duration;
+				linearDuration += raceDuration;
 			}
 		}
 		linearDuration = Math.max(Math.round(linearDuration / speed), 1);
@@ -2144,7 +2143,7 @@ PathsExplorer.prototype.removePlayPathArrays = function (svgElement) {
 /**
  * Toggle play path arrays by adding circles with animations
  */
-PathsExplorer.prototype.animatePlayPathArrays = function (svgElement, pathArrays, playSample, duration, speed, routeSpeed) {
+PathsExplorer.prototype.animatePlayPathArrays = function (svgElement, pathArrays, playSample, routeDuration, raceDuration, speed) {
 	var rootElement = this.getRootElement(svgElement);
 
 	var playGeometryElement = rootElement.querySelector('#pePlayGeometry');
@@ -2160,7 +2159,7 @@ PathsExplorer.prototype.animatePlayPathArrays = function (svgElement, pathArrays
 
 	if (this.isRoute()) {
 		// Animate paths as routes
-		const animateDuration = Math.round(duration * routeSpeed * 1000 / speed);
+		const animateDuration = Math.round(routeDuration * 1000 / speed);
 		const setDuration = Math.round(200 / speed);
 
 		const pathElements = [];
@@ -2209,7 +2208,7 @@ PathsExplorer.prototype.animatePlayPathArrays = function (svgElement, pathArrays
 
 	} else {
 
-		// Animate circles 
+		// Animate defs race paths
 		const defsElement = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
 		for (var index = 0; index < pathArrays.play.paths.length; index++) {
 			const path = pathArrays.play.paths[index].path;
@@ -2222,6 +2221,7 @@ PathsExplorer.prototype.animatePlayPathArrays = function (svgElement, pathArrays
 		}
 		playGeometryElement.appendChild(defsElement);
 
+		// Animate circles race
 		const playScale = this.graph.view.scale;
 		const playRadius = 5 * playScale;
 		const playTextFontSize = 6 * playScale;
@@ -2264,7 +2264,7 @@ PathsExplorer.prototype.animatePlayPathArrays = function (svgElement, pathArrays
 			mpathElement.setAttribute('href', '#pePlay' + index + 'Path');
 			animateMotionElement.appendChild(mpathElement);
 
-			const setDuration = Math.max(Math.round(duration / speed * 1000), 1);
+			const setDuration = Math.max(Math.round(raceDuration / speed * 1000), 1);
 			const setElement = document.createElementNS('http://www.w3.org/2000/svg', 'set');
 			setElement.setAttribute('attributeName', 'visibility');
 			setElement.setAttribute('to', 'hidden');

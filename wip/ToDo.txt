@@ -73,8 +73,9 @@
         / Route reset play on checkbox change
         / Duration of route animation
         / Defaut to route animation
-        > Route gradient
-        - Toogle checkbox label Route or Racing
+        x Toogle checkbox label route or racing
+        x Route gradient
+        > Route stroke scale
     > Light walk
         > Light walk
             / Graph fase, for start and end
