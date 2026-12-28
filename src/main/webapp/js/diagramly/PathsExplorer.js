@@ -1762,7 +1762,8 @@ PathsExplorer.prototype.getPathArrays = function (pathMaps, maxDepth, maxVisited
 
 		this.updateLegends(legends);
 
-		this.updateLogWindow(this.pathArrays);
+		// TODO: update just play sample
+		// this.updateLogWindow(this.pathArrays);
 
 		console.debug(this.pathArrays);
 		console.debug('walk ' + Math.round(performance.now() - timing) + 'ms');
@@ -2251,7 +2252,7 @@ PathsExplorer.prototype.createPlayPathArrays = function (pathArrays, playSample,
 
 		const linearPath = linearPathArray.join('');
 		const linearLength = linearPathArray.length;
-		playPathArray.push({ 'path': linearPath, 'length': linearLength, 'duration': linearDuration });
+		playPathArray.push({ 'path': pathArray, 'linearPath': linearPath, 'length': linearLength, 'duration': linearDuration });
 	}
 
 	// Sort by length
@@ -2371,13 +2372,13 @@ PathsExplorer.prototype.animatePlayPathArrays = function (svgElement, pathArrays
 
 		const pathElements = [];
 		for (var index = 0; index < pathArrays.play.paths.length; index++) {
-			const path = pathArrays.play.paths[index].path;
+			const linearPath = pathArrays.play.paths[index].linearPath;
 
 			const animateBegin = (animateDuration + setDuration) * index;
 
 			const pathElement = document.createElementNS('http://www.w3.org/2000/svg', 'path');
 			pathElement.setAttribute('id', 'pePlay' + index + 'Path');
-			pathElement.setAttribute('d', path);
+			pathElement.setAttribute('d', linearPath);
 			pathElement.setAttribute('fill', 'none');
 			pathElement.setAttribute('stroke', this.playColor);
 			pathElement.setAttribute('stroke-width', routeStroke);
@@ -2418,11 +2419,11 @@ PathsExplorer.prototype.animatePlayPathArrays = function (svgElement, pathArrays
 		// Animate defs race paths
 		const defsElement = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
 		for (var index = 0; index < pathArrays.play.paths.length; index++) {
-			const path = pathArrays.play.paths[index].path;
+			const linearPath = pathArrays.play.paths[index].linearPath;
 
 			const pathElement = document.createElementNS('http://www.w3.org/2000/svg', 'path');
 			pathElement.setAttribute('id', 'pePlay' + index + 'Path');
-			pathElement.setAttribute('d', path);
+			pathElement.setAttribute('d', linearPath);
 
 			defsElement.appendChild(pathElement);
 		}
@@ -2490,7 +2491,7 @@ PathsExplorer.prototype.animatePlayPathArrays = function (svgElement, pathArrays
 };
 
 /**
- * Sample evenly, pinning first (shortest)
+ * Sample evenly
  */
 PathsExplorer.prototype.samplePathArrays = function (pathArrays, sample) {
 	const n = pathArrays.length;
@@ -2499,8 +2500,9 @@ PathsExplorer.prototype.samplePathArrays = function (pathArrays, sample) {
 	if (k === 1) return [pathArrays[0]];
 	if (k === n) return pathArrays;
 
-	const step = (n - 1) / (k - 1);
+	const step = n / k;
 	return Array.from({ length: k }, (_, i) => pathArrays[Math.round(i * step)]);
+
 };
 
 /**
@@ -2587,7 +2589,7 @@ PathsExplorer.prototype.getEdgeLegends = function (pathArrays, edgeSample) {
 					: '1</span>&nbsp;shortest'),
 			'symbol': '<span style="display: inline-block; width: 0.80em; height: 0.80em; margin-right: 1px; background-color: ' + this.statLabelColorShortest + ';" ></span>',
 			'count': (pathArrays.stats.shortests.length >= edgeSample ? this.pathLimitLabel : '') + pathArrays.stats.shortests.length,
-			'label': (pathArrays.stats.shortests.length >= edgeSample ? 'limited ' : '') + (pathArrays.stats.shortests.length > 1 ? 'shortest routes' : 'shortest route'),
+			'label': (pathArrays.stats.shortests.length >= edgeSample ? 'sampled ' : '') + (pathArrays.stats.shortests.length > 1 ? 'shortest routes' : 'shortest route'),
 			'color': this.statLabelColorShortest
 		});
 	}
@@ -2604,7 +2606,7 @@ PathsExplorer.prototype.getEdgeLegends = function (pathArrays, edgeSample) {
 					: '1</span>&nbsp;longest'),
 			'symbol': '<span style="display: inline-block; width: 0.80em; height: 0.80em; margin-right: 1px; background-color: ' + this.statLabelColorLongest + ';" ></span>',
 			'count': (pathArrays.stats.longests.length >= edgeSample ? this.pathLimitLabel : '') + pathArrays.stats.longests.length,
-			'label': (pathArrays.stats.longests.length >= edgeSample ? 'limited ' : '') + (pathArrays.stats.shortests.length > 1 ? 'longest routes' : 'longest route'),
+			'label': (pathArrays.stats.longests.length >= edgeSample ? 'sampled ' : '') + (pathArrays.stats.shortests.length > 1 ? 'longest routes' : 'longest route'),
 			'color': this.statLabelColorLongest
 		})
 	}

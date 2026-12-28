@@ -89,10 +89,13 @@
     > Paths window
         / Rename log window to Paths
         / Remove close button window, logWindow.setClosable(false);
-        - Horizontal path, with label elipsis
-        - Vertical path in a second level
-        - Edges in a third level
-        - Paths pagination
+        > Play sample log, instead of all paths
+            > Create play just sample
+            - Animate play calculate the linear path
+        ? Horizontal path, with label elipsis
+        ? Vertical path in a second level
+        x Edges in a third level
+        x Paths pagination
         - Paths filter
         - Minimize reposition at the original bottom position 
     - Drawio integration
