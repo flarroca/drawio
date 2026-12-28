@@ -87,13 +87,13 @@
         x Worker eval
         / light walk separate algorithm
     > Paths window
-        > Rename log window to Paths
+        / Rename log window to Paths
+        / Remove close button window, logWindow.setClosable(false);
         - Horizontal path, with label elipsis
         - Vertical path in a second level
         - Edges in a third level
         - Paths pagination
         - Paths filter
-        - Remove close button window
         - Minimize reposition at the original bottom position 
     - Drawio integration
         / Play icon on Toolbar.js

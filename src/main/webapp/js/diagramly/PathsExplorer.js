@@ -956,7 +956,7 @@ PathsExplorer.prototype.createGraph = function (graphContainer, sourceGraph) {
 	graph.panningHandler.useLeftButtonForPanning = true;
 	graph.setEnabled(false);
 	graph.getFoldingImage = function () { return null; };
-	graph.click = function () { }; // TODO: evalute click to show stats
+	graph.click = function () { };
 	graph.dblClick = function () { };
 	graph.getLinkForCell = function () { return null; };
 	graph.background = sourceGraph.background;
@@ -1094,132 +1094,30 @@ PathsExplorer.prototype.createLogWindow = function () {
 	div.className = 'geTextOutline';
 
 	const tree = document.createElement('ul');
+	tree.id = 'peLogTree';
 	tree.setAttribute('role', 'tree');
-	tree.setAttribute('aria-label', 'Walk report');
+	tree.setAttribute('aria-label', 'Paths');
 	tree.setAttribute('tabindex', '-1');
 	div.appendChild(tree);
 
 	const empty = document.createElement('div');
+	empty.id = 'peLogEmpty';
 	empty.className = 'geTextOutlineEmpty';
-	mxUtils.write(empty, mxResources.get('noShapes'));
+	mxUtils.write(empty, mxResources.get('No paths'));
 	div.appendChild(empty);
-
-	if (this.graph != null) {
-		const graph = this.graph;
-		const model = graph.getModel();
-
-		const addText = function (parent, className, text) {
-			const span = document.createElement('span');
-			span.className = className;
-			mxUtils.write(span, text);
-			parent.appendChild(span);
-		};
-
-		const getRow = function (cell, source) {
-			if (model.isLayer(cell)) {
-				return { name: graph.getLayerName(cell), kind: mxResources.get('layer') };
-			}
-			const label = graph.getPlainLabel(cell, graph.maxDescriptionLabelLength);
-			if (model.isEdge(cell) && source) {
-				return {
-					name: graph.getCellName(graph.getTerminalForDescription(cell, false)),
-					kind: label,
-					arrow: true
-				};
-			}
-			if (model.isEdge(cell)) {
-				return {
-					name: (label.length > 0) ? label : graph.getCellTypeName(cell),
-					kind: mxResources.get('connectorFromTo', [
-						graph.getCellName(graph.getTerminalForDescription(cell, true)),
-						graph.getCellName(graph.getTerminalForDescription(cell, false))
-					])
-				};
-			}
-			const type = graph.getCellTypeName(cell);
-			return (label.length > 0) ? { name: label, kind: type } : { name: type, kind: '' };
-		};
-
-		const createItem = function (cell, text, level, source) {
-			const li = document.createElement('li');
-			li.setAttribute('role', 'treeitem');
-			li.setAttribute('tabindex', '-1');
-			li.setAttribute('aria-label', text);
-			li.cell = cell;
-
-			if (model.isLayer(cell)) {
-				li.className = 'geTextOutlineLayer';
-			}
-
-			const row = document.createElement('div');
-			row.className = 'geTextOutlineItem';
-			row.style.paddingLeft = (2 + level * 18) + 'px';
-			row.setAttribute('aria-hidden', 'true');
-			row.setAttribute('title', text);
-
-			const toggle = document.createElement('span');
-			toggle.className = 'geTextOutlineToggle';
-			row.appendChild(toggle);
-
-			const parts = getRow(cell, source);
-			if (parts.arrow) {
-				addText(row, 'geTextOutlineArrow', '\u2192');
-			}
-			addText(row, 'geTextOutlineName', parts.name);
-			if (parts.kind.length > 0) {
-				addText(row, 'geTextOutlineKind', parts.kind);
-			}
-
-			li.appendChild(row);
-			return li;
-		};
-
-		const addItems = function (nodes, ul, level) {
-			for (var i = 0; i < nodes.length; i++) {
-				const li = createItem(nodes[i].cell,
-					graph.getTextOutlineDescription(nodes[i].cell), level, nodes[i].source);
-				ul.appendChild(li);
-
-				if (nodes[i].children.length > 0) {
-					const group = document.createElement('ul');
-					group.setAttribute('role', 'group');
-					addItems(nodes[i].children, group, level + 1);
-
-					const chevron = document.createElement('img');
-					chevron.className = 'geAdaptiveAsset';
-					chevron.setAttribute('src', Editor.expandMoreImage);
-					li.firstChild.firstChild.appendChild(chevron);
-					li.appendChild(group);
-					li.setAttribute('aria-expanded', 'true');
-
-					mxEvent.addListener(li.firstChild.firstChild, 'click', function (event) {
-						const expanded = li.getAttribute('aria-expanded') === 'true';
-						li.setAttribute('aria-expanded', expanded ? 'false' : 'true');
-						group.style.display = expanded ? 'none' : '';
-						chevron.style.transform = expanded ? 'rotate(-90deg)' : '';
-						mxEvent.consume(event);
-					});
-				}
-			}
-		};
-
-		const outline = graph.getTextOutline(1000);
-		addItems(outline.nodes, tree, 0);
-		empty.style.display = (outline.nodes.length === 0) ? 'block' : 'none';
-	}
 
 	const w = 280;
 	const h = 360;
 	const x = Math.max(0, window.innerWidth - w - 64);
 	const y = Math.max(0, window.innerHeight - h - 14);
 
-	const logWindow = new mxWindow('Walk report', div, x, y, w, h, true, true);
+	const logWindow = new mxWindow('Paths', div, x, y, w, h, true, true);
 	logWindow.div.style.position = 'fixed';
-	logWindow.minimumSize = new mxRectangle(0, 0, 180, 120);
+	logWindow.minimumSize = new mxRectangle(0, 0, 160, 120);
 	logWindow.destroyOnClose = false;
 	logWindow.setMaximizable(false);
 	logWindow.setResizable(true);
-	logWindow.setClosable(true);
+	logWindow.setClosable(false);
 
 	if (this.container != null) {
 		const zIndex = parseInt(this.container.style.zIndex);
@@ -1239,6 +1137,157 @@ PathsExplorer.prototype.createLogWindow = function () {
 	logWindow.addListener(mxEvent.NORMALIZE, mxUtils.bind(this, function () {
 		this.handleResize();
 	}));
+};
+
+/**
+ * Updates the content of the floating Log window
+ */
+PathsExplorer.prototype.updateLogWindow = function (pathArrays) {
+	if (pathArrays === null || pathArrays.paths.length <= 0) {
+		const empty = document.getElementById('peLogEmpty');
+		if (empty !== null) {
+			empty.style.display = 'block';
+		}
+		return;
+	}
+	const tree = document.getElementById('peLogTree');
+	if (tree === null) {
+		return;
+	}
+
+	const empty = document.getElementById('peLogEmpty');
+	if (empty !== null) {
+		empty.style.display = 'none';
+	}
+
+	tree.replaceChildren();
+
+	for (let index = 0; index < pathArrays.paths.length; index++) {
+		const pathArray = pathArrays.paths[index];
+
+		const pathElement = document.createElement('li');
+		pathElement.setAttribute('role', 'treeitem');
+		pathElement.setAttribute('tabindex', '-1');
+		pathElement.setAttribute('aria-label', index);
+		tree.appendChild(pathElement);
+
+		const pathRowElement = document.createElement('div');
+		pathRowElement.className = 'geTextOutlineItem';
+		pathRowElement.style.paddingLeft = '2px';
+		pathRowElement.setAttribute('aria-hidden', 'true');
+		pathRowElement.setAttribute('title', index);
+		pathElement.appendChild(pathRowElement);
+
+		const pathToggle = document.createElement('span');
+		pathToggle.className = 'geTextOutlineToggle';
+		pathRowElement.appendChild(pathToggle);
+
+		const pathSpan = document.createElement('span');
+		pathSpan.className = 'geTextOutlineName';
+		pathRowElement.appendChild(pathSpan);
+
+		const pathNodes = document.createElement('ul');
+		pathNodes.style.display = 'none';
+		pathNodes.setAttribute('role', 'group');
+		pathElement.appendChild(pathNodes);
+
+		for (var pathIndex = 0; pathIndex < pathArray.length; pathIndex++) {
+			const path = pathArray[pathIndex];
+
+			// Path label
+			const pathSpanLabel = document.createElement('span');
+			pathSpanLabel.style.display = 'inline';
+			pathSpanLabel.innerHTML = path.node.label.length > 16 ? path.node.label.slice(0, 16) + '\u2026' : path.node.label;
+			pathSpan.appendChild(pathSpanLabel);
+			if (pathIndex < pathArray.length - 1) {
+				const pathSpanArrow = document.createTextNode('\u2192')
+				pathSpan.appendChild(pathSpanArrow);
+			}
+
+			// Node
+			const nodeElement = document.createElement('li');
+			nodeElement.setAttribute('role', 'treeitem');
+			nodeElement.setAttribute('tabindex', '-1');
+			nodeElement.setAttribute('aria-label', pathIndex);
+			pathNodes.appendChild(nodeElement);
+
+			const nodeRowElement = document.createElement('div');
+			nodeRowElement.className = 'geTextOutlineItem';
+			nodeRowElement.style.paddingLeft = '28px';
+			nodeRowElement.setAttribute('aria-hidden', 'true');
+			nodeRowElement.setAttribute('title', pathIndex);
+			nodeElement.appendChild(nodeRowElement);
+
+			// var nodeToggleElement = null;
+			// if (path.edge !== null) {
+			// 	nodeToggleElement = document.createElement('span');
+			// 	nodeToggleElement.className = 'geTextOutlineToggle';
+			// 	nodeRowElement.appendChild(nodeToggleElement);
+			// }
+
+			const nodeSpanElement = document.createElement('span');
+			nodeSpanElement.className = 'geTextOutlineName';
+			nodeSpanElement.innerHTML = path.node.label;
+			nodeRowElement.appendChild(nodeSpanElement);
+
+			// // Edge
+			// if (path.edge !== null) {
+			// 	const pathEdges = document.createElement('ul');
+			// 	pathEdges.setAttribute('role', 'group');
+			// 	nodeElement.appendChild(pathEdges);
+
+			// 	const edgeElement = document.createElement('li');
+			// 	edgeElement.setAttribute('role', 'treeitem');
+			// 	edgeElement.setAttribute('tabindex', '-1');
+			// 	edgeElement.setAttribute('aria-label', pathIndex);
+			// 	pathEdges.appendChild(edgeElement);
+
+			// 	const edgeRowElement = document.createElement('div');
+			// 	edgeRowElement.className = 'geTextOutlineItem';
+			// 	edgeRowElement.style.paddingLeft = '25px';
+			// 	edgeRowElement.setAttribute('aria-hidden', 'true');
+			// 	edgeRowElement.setAttribute('title', pathIndex);
+			// 	edgeElement.appendChild(edgeRowElement);
+
+			// 	const edgeArrow = document.createTextNode('\u2192')
+			// 	edgeRowElement.appendChild(edgeArrow);
+
+			// 	const edgeSpanElement = document.createElement('span');
+			// 	edgeSpanElement.className = 'geTextOutlineName';
+			// 	edgeSpanElement.innerHTML = path.edge.label;
+			// 	edgeRowElement.appendChild(edgeSpanElement);
+
+			// 	const nodeChevron = document.createElement('img');
+			// 	nodeChevron.className = 'geAdaptiveAsset';
+			// 	nodeChevron.setAttribute('src', Editor.expandMoreImage);
+			// 	nodeElement.firstChild.firstChild.appendChild(nodeChevron);
+			// 	nodeElement.setAttribute('aria-expanded', 'true');
+
+			// 	mxEvent.addListener(nodeElement.firstChild.firstChild, 'click', function (event) {
+			// 		const expanded = nodeElement.getAttribute('aria-expanded') === 'true';
+			// 		nodeElement.setAttribute('aria-expanded', expanded ? 'false' : 'true');
+			// 		pathEdges.style.display = expanded ? 'none' : '';
+			// 		nodeChevron.style.transform = expanded ? 'rotate(-90deg)' : '';
+			// 		mxEvent.consume(event);
+			// 	});
+			// }
+		}
+
+		const pathChevron = document.createElement('img');
+		pathChevron.className = 'geAdaptiveAsset';
+		pathChevron.setAttribute('src', Editor.expandMoreImage);
+		pathElement.firstChild.firstChild.appendChild(pathChevron);
+		pathElement.setAttribute('aria-expanded', 'false');
+
+		mxEvent.addListener(pathElement.firstChild.firstChild, 'click', function (event) {
+			const expanded = pathElement.getAttribute('aria-expanded') === 'true';
+			pathElement.setAttribute('aria-expanded', expanded ? 'false' : 'true');
+			pathNodes.style.display = expanded ? 'none' : '';
+			pathChevron.style.transform = expanded ? 'rotate(-90deg)' : '';
+			mxEvent.consume(event);
+		});
+	}
+
 };
 
 /**
@@ -1712,6 +1761,8 @@ PathsExplorer.prototype.getPathArrays = function (pathMaps, maxDepth, maxVisited
 		const legends = [...playLegends, ...statLegends, ...edgeLegneds];
 
 		this.updateLegends(legends);
+
+		this.updateLogWindow(this.pathArrays);
 
 		console.debug(this.pathArrays);
 		console.debug('walk ' + Math.round(performance.now() - timing) + 'ms');
@@ -2833,7 +2884,7 @@ PathsExplorer.prototype.createStatPathArrays = function (pathArrays, edgeSample)
 
 	// Lognest unique path array
 	const longestArray = [];
-	if (longestLength > shortestLength) { // only if longest is greater than shortest lenght
+	if (longestLength > shortestLength) { // only if longest is greater than shortest length
 		const longestSampleArrays = this.samplePathArrays(longestArrays, edgeSample);
 		for (var index = 0; index < longestSampleArrays.length; index++) {
 			const uniqueArray = this.uniqueArray(longestSampleArrays[index]);
