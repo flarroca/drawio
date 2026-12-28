@@ -154,7 +154,7 @@ PathsExplorer.prototype.playChange = function () {
 			this.playRemaining = this.playRemaining - Math.ceil(performance.now() - this.playAt);
 			document.getElementById('pePlayLabel').innerHTML = this.playButtonLabel;
 
-			this.setStatus(this.getPlayStatus('Paused ' + (this.isRoute() ? 'routes' : 'racing') + ' for', this.pathArrays, this.playSample, this.pathLimit, Math.round(this.playRemaining / 1000)));
+			this.setStatus(this.getPlayStatus('Paused ' + (this.isRoute() ? 'routes' : 'race') + ' for', this.pathArrays, this.playSample, this.pathLimit, Math.round(this.playRemaining / 1000)));
 		} else {
 			svgElement.unpauseAnimations();
 
@@ -173,9 +173,9 @@ PathsExplorer.prototype.playChange = function () {
 			document.getElementById('pePlayLabel').innerHTML = this.pauseButtonLabel;
 
 			this.setStatus(
-				this.getPlayStatus('Playing ' + (this.isRoute() ? 'routes' : 'racing') + ' for', this.pathArrays, this.playSample, this.pathLimit, Math.round(this.playRemaining / 1000)),
+				this.getPlayStatus('Playing ' + (this.isRoute() ? 'routes' : 'race') + ' for', this.pathArrays, this.playSample, this.pathLimit, Math.round(this.playRemaining / 1000)),
 				Math.round(this.playRemaining / 1000),
-				this.getPlayStatus('Play ' + (this.isRoute() ? 'routes' : 'racing') + ' ended for', this.pathArrays, this.playSample, this.pathLimit, this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed)));
+				this.getPlayStatus('Play ' + (this.isRoute() ? 'routes' : 'race') + ' ended for', this.pathArrays, this.playSample, this.pathLimit, this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed)));
 		}
 		return;
 	}
@@ -209,9 +209,9 @@ PathsExplorer.prototype.playChange = function () {
 
 	if (this.pathArrays !== null) {
 		this.setStatus(
-			this.getPlayStatus('Playing ' + (this.isRoute() ? 'routes' : 'racing') + ' for', this.pathArrays, this.playSample, this.pathLimit, this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed)),
+			this.getPlayStatus('Playing ' + (this.isRoute() ? 'routes' : 'race') + ' for', this.pathArrays, this.playSample, this.pathLimit, this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed)),
 			this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed),
-			this.getPlayStatus('Play ' + (this.isRoute() ? 'routes' : 'racing') + ' ended for', this.pathArrays, this.playSample, this.pathLimit, this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed)));
+			this.getPlayStatus('Play ' + (this.isRoute() ? 'routes' : 'race') + ' ended for', this.pathArrays, this.playSample, this.pathLimit, this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed)));
 
 		// Play timer start
 		this.play = setTimeout(() => {
@@ -314,7 +314,7 @@ PathsExplorer.prototype.stopChange = function () {
 			svgElement.unpauseAnimations();
 		}
 		svgElement.setCurrentTime(this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed));
-		this.setStatus(this.getPlayStatus('Stop ' + (this.isRoute() ? 'routes' : 'racing') + ' for', this.pathArrays, this.playSample, this.pathLimit, this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed)));
+		this.setStatus(this.getPlayStatus('Stop ' + (this.isRoute() ? 'routes' : 'race') + ' for', this.pathArrays, this.playSample, this.pathLimit, this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed)));
 	} else {
 		this.setStatus('Nothing to stop');
 	}
@@ -1949,59 +1949,26 @@ PathsExplorer.prototype.lightWalkPathMaps = function (pathMaps, pathLimit) {
 
 				this.setMaxDepth(depth);
 				this.setMaxVisited(1);
-				this.setStatus('Ready to play', 5);
+				this.setStatus('Ready to play, ajusted depth and visited', 5);
 				return;
 			} else {
 				// console.debug(pathArrays);
 				// console.debug('No loop fase 1: reach end with depth ' + depth + ' and visited 1 with missings');
 			}
-			break;
 		} else {
 			// console.debug(pathArrays);
 			// console.debug('No loop fase 1: dont reach end with depth ' + index);
 		}
 	}
 
-	// No loop fase 2 start
-	depth++;
-	for (var index = depth; index < limitDepth; index++) {
-		const pathArrays = lightWalk(pathMaps, index, 1, pathLimit);
-
-		if (pathArrays.limited > 0) {
-			// console.debug(pathArrays);
-			// console.debug('No loop fase 2: limit reach with depth ' + depth + ' and visited 1');
-			break;
-		}
-		if (pathArrays.paths.length > 0) {
-
-			if ((pathArrays.missings.nodeSet.size === 0) && (pathArrays.missings.edgeSet.size === 0)) {
-				depth = index;
-				// console.debug(pathArrays);
-				// console.debug('No loop fase 2: reach end with depth ' + depth + ' and visited 1 with no missing');
-				console.debug('Light walk ' + Math.round(performance.now() - timing) + 'ms');
-
-				this.setMaxDepth(depth);
-				this.setMaxVisited(1);
-				this.setStatus('Ready to play', 5);
-				return true;
-			} else {
-				// console.debug(pathArrays);
-				// console.debug('No loop fase 2: reach end with depth ' + depth + ' and visited 1 with missings');
-			}
-		} else {
-			// console.debug(pathArrays);
-			// console.debug('No loop fase 2: dont reach end with depth ' + index + ' and visited 1');
-		}
-	}
-
-	// Loop fase 3 start, with doble initial limit
+	// Loop fase 2 start, with doble initial limit
 	depth = 2;
 	for (var index = 2; index < limitDepth * 2; index++) {
 		const pathArrays = lightWalk(pathMaps, index, 2, pathLimit);
 
 		if (pathArrays.limited > 0) {
 			// console.debug(pathArrays);
-			// console.debug('Loop fase 3: limit reach with depth ' + depth + ' and visited 2');
+			// console.debug('Loop fase 2: limit reach with depth ' + depth + ' and visited 2');
 			break;
 		}
 		if (pathArrays.paths.length > 0) {
@@ -2009,20 +1976,20 @@ PathsExplorer.prototype.lightWalkPathMaps = function (pathMaps, pathLimit) {
 
 			if ((pathArrays.missings.nodeSet.size === 0) && (pathArrays.missings.edgeSet.size === 0)) {
 				// console.debug(pathArrays);
-				// console.debug('Loop fase 3: reach end with max depth ' + depth + ' and visited 2 with no missing');
+				// console.debug('Loop fase 2: reach end with max depth ' + depth + ' and visited 2 with no missing');
 				console.debug('Light walk ' + Math.round(performance.now() - timing) + 'ms');
 
 				this.setMaxDepth(depth);
 				this.setMaxVisited(2);
-				this.setStatus('Ready to play', 5);
+				this.setStatus('Ready to play, ajusted depth and visited', 5);
 				return;
 			} else {
 				// console.debug(pathArrays);
-				// console.debug('Loop fase 3: reach end with max depth ' + depth + ' and visited 2 with missings');
+				// console.debug('Loop fase 2: reach end with max depth ' + depth + ' and visited 2 with missings');
 			}
 		} else {
 			// console.debug(pathArrays);
-			// console.debug('Loop fase 3: dont reach end with max depth ' + index + ' and visited 2');
+			// console.debug('Loop fase 2: dont reach end with max depth ' + index + ' and visited 2');
 		}
 	}
 
@@ -2030,7 +1997,7 @@ PathsExplorer.prototype.lightWalkPathMaps = function (pathMaps, pathLimit) {
 	console.debug('Light walk ' + Math.round(performance.now() - timing) + 'ms');
 	this.setMaxDepth(limitDepth * 2);
 	this.setMaxVisited(2);
-	this.setStatus('Try play and ajust depth');
+	this.setStatus('Try play, could not ajust depth and visited', 5);
 };
 
 /**
@@ -3385,7 +3352,7 @@ PathsExplorer.prototype.showStatPathArrays = function (svgElement, pathArrays) {
 			edgeTextElement.setAttribute('dominant-baseline', textPoint.baseline);
 		}
 		edgeTextElement.setAttribute('font-size', edgeTextFontSize + 'px');
-		edgeTextElement.setAttribute('fill', this.statLabelColorVisit); //  'light-dark(#000000, var(--ge-light-color, #ffffff))'
+		edgeTextElement.setAttribute('fill', this.statLabelColorVisit);
 		edgeTextElement.textContent = this.statVisitLabel + String(count);
 		edgeOverGeometryElement.appendChild(edgeTextElement);
 
