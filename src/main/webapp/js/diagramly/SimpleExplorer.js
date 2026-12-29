@@ -167,8 +167,11 @@ SimpleExplorer.prototype.downloadSvg = function () {
 		return;
 	}
 
-	const svgRoot = this.graph.getSvg(null, 1, 0, true);
+	const isDark = (window.matchMedia != null) ? window.matchMedia('(prefers-color-scheme: dark)').matches : Editor.isDarkMode();
+	const theme = isDark ? 'dark' : 'light';
+	const svgRoot = this.graph.getSvg(null, 1, 0, true, null, null, null, null, null, null, null, theme);
 	const svg = mxUtils.getXml(svgRoot);
+	console.log(svg);
 	const filename = (this.editorUi != null ? this.editorUi.getBaseFilename() : 'diagram') + '.svg';
 
 	if (this.editorUi != null) {
