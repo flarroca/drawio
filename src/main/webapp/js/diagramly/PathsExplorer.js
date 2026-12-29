@@ -1,8 +1,8 @@
 /**
  * Full-screen paths explorer showing a read-only copy of the current diagram.
  */
-function PathsExplorer(srouceGraph, editorUi) {
-	this.sourceGraph = srouceGraph;
+function PathsExplorer(editorUi) {
+	this.sourceGraph = editorUi.editor.graph;
 	this.editorUi = editorUi;
 	this.graph = null;
 
@@ -129,7 +129,7 @@ PathsExplorer.prototype.graphChange = function () {
 				this.speed)
 		);
 	}
-}
+};
 
 /**
  * Pay animations, needs binding
@@ -238,7 +238,7 @@ PathsExplorer.prototype.getPlayMaxDuration = function (pathArrays, routeDuration
 		return Math.round(((routeDuration / speed) + (200 / speed / 1000)) * pathArrays.play.paths.length);
 	}
 	return Math.round(pathArrays.play.maxDuration + Math.max(Math.round(raceDuration / speed * 1000), 1) / 1000);
-}
+};
 
 /**
  * Play status 
@@ -302,7 +302,7 @@ PathsExplorer.prototype.getPlayLegends = function (pathArrays, playSample, pathL
 
 
 	return playLegends;
-}
+};
 
 /**
  * Stop play
@@ -328,7 +328,7 @@ PathsExplorer.prototype.stopChange = function () {
 	this.playAt = null;
 	this.playRemaining = null;
 	document.getElementById('pePlayLabel').innerHTML = this.playButtonLabel;
-}
+};
 
 /**
  * Blink walk button
@@ -378,7 +378,7 @@ PathsExplorer.prototype.walkAnimate = function () {
 	document.getElementById('pePlayLabel').innerHTML = this.playButtonLabel;
 
 	this.setStatus("Ready to play");
-}
+};
 
 /**
  * Cancel walk animate
@@ -432,7 +432,6 @@ PathsExplorer.prototype.setMaxVisited = function (value) {
 PathsExplorer.prototype.setMinVisited = function (value) {
 	this.minVisited = value;
 };
-
 
 /**
  * Set route
@@ -532,6 +531,15 @@ PathsExplorer.prototype.speedChange = function (value) {
 };
 
 /**
+ * Add an action to the editor
+ */
+PathsExplorer.prototype.addAction = function (editorUi) {
+	editorUi.actions.addAction('pathsExplorer', function () {
+		new PathsExplorer(editorUi).openDialog();
+	});
+};
+
+/**
  * Add a button to the toolbar, using a encoded SVG image, 
  * similar src\main\webapp\js\grapheditor\Editor.js images
  * 
@@ -540,11 +548,55 @@ PathsExplorer.prototype.speedChange = function (value) {
  * </svg>
  */
 PathsExplorer.prototype.addToolbarButton = function (toolbar) {
-	const toolbarImage = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGhlaWdodD0iMjRweCIgdmlld0JveD0iMCAtOTYwIDk2MCA5NjAiIHdpZHRoPSIyNHB4IiBmaWxsPSIjMDAwMDAwIj48cGF0aCBkPSJNMjQwLTc2MEw3NjAtNDgwTDI0MC0yMDBaIiAvPjwvc3ZnPg==';
-	var pathsButton = toolbar.editorUi.addButton(toolbarImage, mxResources.get('paths'), mxUtils.bind(toolbar, function () {
-		new PathsExplorer(toolbar.editorUi.editor.graph, toolbar.editorUi).openDialog();
-	}), toolbar.container);
-	pathsButton.setAttribute('data-min-width', toolbar.minWidth - 120);
+	if (toolbar != null) {
+		const toolbarImage = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGhlaWdodD0iMjRweCIgdmlld0JveD0iMCAtOTYwIDk2MCA5NjAiIHdpZHRoPSIyNHB4IiBmaWxsPSIjMDAwMDAwIj48cGF0aCBkPSJNMjQwLTc2MEw3NjAtNDgwTDI0MC0yMDBaIiAvPjwvc3ZnPg==';
+		var pathsButton = toolbar.editorUi.addButton(toolbarImage, mxResources.get('paths'), mxUtils.bind(toolbar, function () {
+			new PathsExplorer(this.editorUi).openDialog();
+		}), toolbar.container);
+		pathsButton.setAttribute('data-min-width', toolbar.minWidth - 120);
+	}
+};
+
+/**
+ * Add a menu option at view before Fullscreen
+ */
+PathsExplorer.prototype.addMenuOption = function (editorUi) {
+	const menus = editorUi.menus;
+
+	if (menus != null) {
+		const uiCreatePopupMenu = menus.createPopupMenu;
+		menus.createPopupMenu = function (menu, cell, evt) {
+			uiCreatePopupMenu.apply(this, arguments);
+			this.addMenuItems(menu, ['-', 'pathsExplorer'], null, evt);
+		};
+
+		const viewMenu = menus.get('view');
+
+		if (viewMenu != null) {
+			const oldViewFunct = viewMenu.funct;
+			viewMenu.funct = function (menu, parent) {
+				const oldAddMenuItems = menus.addMenuItems;
+				menus.addMenuItems = function (m, keys, p, evt, trigger) {
+					if (m === menu && Array.isArray(keys)) {
+						const idx = keys.indexOf('fullscreen');
+						if (idx !== -1) {
+							keys = keys.slice();
+							keys.splice(idx - 1, 0, 'pathsExplorer');
+						}
+					}
+
+					return oldAddMenuItems.call(this, m, keys, p, evt, trigger);
+				};
+
+				try {
+					oldViewFunct.apply(this, arguments);
+				}
+				finally {
+					menus.addMenuItems = oldAddMenuItems;
+				}
+			};
+		}
+	}
 };
 
 /**
@@ -732,7 +784,7 @@ PathsExplorer.prototype.createSection = function (label) {
 	section.setAttribute('title', mxResources.get(label));
 	section.setAttribute('aria-label', mxResources.get(label));
 	return section;
-}
+};
 
 /**
  * Creates an entry for inputs
@@ -743,7 +795,7 @@ PathsExplorer.prototype.createEntry = function (label) {
 	entry.setAttribute('title', mxResources.get(label));
 	entry.setAttribute('aria-label', mxResources.get(label));
 	return entry;
-}
+};
 
 /**
  * Create a checkbox in an entry
@@ -953,7 +1005,6 @@ PathsExplorer.prototype.updateLegends = function (legends) {
 	}
 
 };
-
 
 /**
  * Creates and render a clone of the source graph in the container
@@ -1247,13 +1298,13 @@ PathsExplorer.prototype.updateLogWindow = function (pathMaps, pathArrays) {
 			addStat(nodeSpanElement, nodeStatsElement, 'Missing stats', missing);
 		}
 		if (loopStat) {
-			addStat(nodeSpanElement, nodeStatsElement, 'Loop stats', loopStat); 
+			addStat(nodeSpanElement, nodeStatsElement, 'Loop stats', loopStat);
 		}
 		if (maxDepthsStat) {
-			addStat(nodeSpanElement, nodeStatsElement, 'Max depths stats', maxDepthsStat); 
+			addStat(nodeSpanElement, nodeStatsElement, 'Max depths stats', maxDepthsStat);
 		}
 		if (maxVisitedStat) {
-			addStat(nodeSpanElement, nodeStatsElement, 'Max visited stats', maxVisitedStat); 
+			addStat(nodeSpanElement, nodeStatsElement, 'Max visited stats', maxVisitedStat);
 		}
 
 		const nodeChevronElement = document.createElement('img');
@@ -1393,7 +1444,7 @@ PathsExplorer.prototype.getSvgElement = function () {
 		return svgElement;
 	}
 	return null;
-}
+};
 
 /**
  * Creates a round button with the given text or node, title and handler,
@@ -1474,7 +1525,7 @@ PathsExplorer.prototype.getRootElement = function (svgElement) {
 		rootElement = svgElement;
 	}
 	return rootElement;
-}
+};
 
 /**
  * Clear the status message, needs binding because of `this.statusTiemoutId`
@@ -2948,7 +2999,7 @@ PathsExplorer.prototype.getStatStatus = function (pathArrays) {
 	}
 
 	return statStatus.join('&nbsp;');
-}
+};
 
 /**
  * Get stat legends
@@ -3043,7 +3094,7 @@ PathsExplorer.prototype.removeStatPathArrays = function (svgElement) {
 			edgeGeometryElements[index].remove();
 		}
 	}
-}
+};
 
 /**
  * Hide stats in node labels
@@ -3066,7 +3117,7 @@ PathsExplorer.prototype.hideStatPathArrays = function (svgElement) {
 			edgeGeometryElements[index].setAttribute('visibility', 'hidden');
 		}
 	}
-}
+};
 
 /**
  * Show stats in node labels
@@ -3398,7 +3449,7 @@ PathsExplorer.prototype.getStartPoint = function (path) {
 		return { x: Number(startMatch[1]), y: Number(startMatch[2]) };
 	}
 	return null;
-}
+};
 
 /**
  * Pad from edgePoint, considering nodePoint or default to edgePoint
@@ -3435,4 +3486,4 @@ PathsExplorer.prototype.panEdgePoint = function (edgePoint, nodePoint, pad) {
 	}
 
 	return { x, y, anchor, baseline };
-}
+};

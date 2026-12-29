@@ -101,7 +101,14 @@ Toolbar.prototype.init = function()
 		layoutMenu.setAttribute('title', mxResources.get('layout'));
 	}));
 
-	// if (typeof PathsExplorer === "function") PathsExplorer.prototype.addToolbarButton(this);
+	if (typeof PathsExplorer === "function") {
+		PathsExplorer.prototype.addToolbarButton(this);
+
+		// Also add action and menu option
+		mxResources.parse('pathsExplorer=Paths Explorer');
+		PathsExplorer.prototype.addAction(this.editorUi);
+		PathsExplorer.prototype.addMenuOption(this.editorUi);
+	}
 };
 
 /**
