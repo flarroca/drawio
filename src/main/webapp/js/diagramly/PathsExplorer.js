@@ -256,7 +256,7 @@ PathsExplorer.prototype.getPlayStatus = function (label, pathArrays, playSample,
 	playStatus.push(
 		'paths (' + Math.round(playDuration) + 's)');
 
-	return label + ' ' + playStatus.join('&nbsp;');
+	return label + ' ' + playStatus.join(' ');
 };
 
 /**
@@ -2492,8 +2492,8 @@ PathsExplorer.prototype.getEdgeLegends = function (pathArrays, edgeSample) {
 			'status': '<span style="color: ' + this.statLabelColorVisit + ';">' + this.statVisitLabel +
 				(pathArrays.stats.counts.edgeMap.size > 1 ?
 					pathArrays.stats.counts.edgeMap.size +
-					'</span>&nbsp;edges'
-					: '1</span>&nbsp;edge'),
+					'</span> edges'
+					: '1</span> edge'),
 			'symbol': this.statVisitLabel,
 			'count': pathArrays.stats.counts.edgeMap.size,
 			'label': (pathArrays.stats.counts.edgeMap.size > 1 ? 'visited edges' : 'visited edge'),
@@ -2507,8 +2507,8 @@ PathsExplorer.prototype.getEdgeLegends = function (pathArrays, edgeSample) {
 			'status': '<span style="color: ' + this.statLabelColorMissingEdge + ';">' + this.statVisitLabel +
 				(pathArrays.stats.missings.edgeSet.size > 1 ?
 					pathArrays.stats.missings.edgeSet.size +
-					'</span>&nbsp;missing'
-					: '1</span>&nbsp;missing'),
+					'</span> missing'
+					: '1</span> missing'),
 			'symbol': this.statVisitLabel,
 			'count': pathArrays.stats.missings.edgeSet.size,
 			'label': (pathArrays.stats.missings.edgeSet.size > 1 ? 'missing edges' : 'missing edge'),
@@ -2525,8 +2525,8 @@ PathsExplorer.prototype.getEdgeLegends = function (pathArrays, edgeSample) {
 				(pathArrays.stats.shortests.length > 1 ?
 					(pathArrays.stats.shortests.length >= edgeSample ? this.pathLimitLabel : '') +
 					pathArrays.stats.shortests.length +
-					'</span>&nbsp;shortests'
-					: '1</span>&nbsp;shortest'),
+					'</span> shortests'
+					: '1</span> shortest'),
 			'symbol': '<span style="display: inline-block; width: 0.80em; height: 0.80em; margin-right: 1px; background-color: ' + this.statLabelColorShortest + ';" ></span>',
 			'count': (pathArrays.stats.shortests.length >= edgeSample ? this.pathLimitLabel : '') + pathArrays.stats.shortests.length,
 			'label': (pathArrays.stats.shortests.length >= edgeSample ? 'sampled ' : '') + (pathArrays.stats.shortests.length > 1 ? 'shortest routes' : 'shortest route'),
@@ -2542,8 +2542,8 @@ PathsExplorer.prototype.getEdgeLegends = function (pathArrays, edgeSample) {
 				(pathArrays.stats.longests.length > 1 ?
 					(pathArrays.stats.longests.length >= edgeSample ? this.pathLimitLabel : '') +
 					pathArrays.stats.longests.length +
-					'</span>&nbsp;longests'
-					: '1</span>&nbsp;longest'),
+					'</span> longests'
+					: '1</span> longest'),
 			'symbol': '<span style="display: inline-block; width: 0.80em; height: 0.80em; margin-right: 1px; background-color: ' + this.statLabelColorLongest + ';" ></span>',
 			'count': (pathArrays.stats.longests.length >= edgeSample ? this.pathLimitLabel : '') + pathArrays.stats.longests.length,
 			'label': (pathArrays.stats.longests.length >= edgeSample ? 'sampled ' : '') + (pathArrays.stats.shortests.length > 1 ? 'longest routes' : 'longest route'),
@@ -3002,7 +3002,7 @@ PathsExplorer.prototype.getStatStatus = function (pathArrays) {
 		}
 	}
 
-	return statStatus.join('&nbsp;');
+	return statStatus.join(' ');
 };
 
 /**
@@ -3020,7 +3020,7 @@ PathsExplorer.prototype.getStatLegends = function (pathArrays) {
 	// Visits
 	if (statLabelVisitsCounts > 0) {
 		statLegends.push({
-			'status': '<span style="color: ' + this.statLabelColorVisit + ';">' + this.statVisitLabel + statLabelVisitsCounts + '</span>&nbsp;' +
+			'status': '<span style="color: ' + this.statLabelColorVisit + ';">' + this.statVisitLabel + statLabelVisitsCounts + '</span> ' +
 				(statLabelVisitsCounts > 1 ? 'nodes' : 'node'),
 			'symbol': this.statVisitLabel,
 			'count': statLabelVisitsCounts,
@@ -3032,7 +3032,7 @@ PathsExplorer.prototype.getStatLegends = function (pathArrays) {
 	// Missing
 	if (statLabelMissingCounts > 0) {
 		statLegends.push({
-			'status': '<span style="color: ' + this.statLabelColorMissingNode + ';">' + this.statVisitLabel + statLabelMissingCounts + '</span>&nbsp;' +
+			'status': '<span style="color: ' + this.statLabelColorMissingNode + ';">' + this.statVisitLabel + statLabelMissingCounts + '</span> ' +
 				(statLabelMissingCounts > 1 ? 'missings' : 'missing'),
 			'symbol': this.statVisitLabel,
 			'count': statLabelMissingCounts,
@@ -3044,7 +3044,7 @@ PathsExplorer.prototype.getStatLegends = function (pathArrays) {
 	// Loops
 	if (statLabelLoopsCounts > 0) {
 		statLegends.push({
-			'status': '<span style="color: ' + this.statLabelColorLoop + ';">' + this.statLoopLabel + statLabelLoopsCounts + '</span>&nbsp;' +
+			'status': '<span style="color: ' + this.statLabelColorLoop + ';">' + this.statLoopLabel + statLabelLoopsCounts + '</span> ' +
 				(statLabelLoopsCounts > 1 ? 'loops' : 'loop'),
 			'symbol': this.statLoopLabel,
 			'count': statLabelLoopsCounts,
@@ -3055,7 +3055,7 @@ PathsExplorer.prototype.getStatLegends = function (pathArrays) {
 
 	if (statLabelMaxDepthsCounts > 0) {
 		statLegends.push({
-			'status': '<span style="color: ' + this.statLabelColorMaxDepth + ';">' + this.statMaxDepthsLabel + statLabelMaxDepthsCounts + '</span>&nbsp;' +
+			'status': '<span style="color: ' + this.statLabelColorMaxDepth + ';">' + this.statMaxDepthsLabel + statLabelMaxDepthsCounts + '</span> ' +
 				(statLabelMaxDepthsCounts > 1 ? 'depths' : 'depth'),
 			'symbol': this.statMaxDepthsLabel,
 			'count': statLabelMaxDepthsCounts,
@@ -3066,7 +3066,7 @@ PathsExplorer.prototype.getStatLegends = function (pathArrays) {
 
 	if (statLabelMaxVisitedCounts > 0) {
 		statLegends.push({
-			'status': '<span style="color: ' + this.statLabelColorMaxVisited + ';">' + this.statMaxVisitedLabel + statLabelMaxVisitedCounts + '</span>&nbsp;visited',
+			'status': '<span style="color: ' + this.statLabelColorMaxVisited + ';">' + this.statMaxVisitedLabel + statLabelMaxVisitedCounts + '</span> visited',
 			'symbol': this.statMaxVisitedLabel,
 			'count': statLabelMaxVisitedCounts,
 			'label': (statLabelMaxVisitedCounts > 1 ? 'max visited nodes' : 'max visited node'),
