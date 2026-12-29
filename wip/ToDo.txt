@@ -96,13 +96,13 @@
         x Paths pagination
         x Paths filter
         x Minimize reposition at the original bottom position 
-    > Drawio integration
+    / Drawio integration
         / Play icon on Toolbar.js
         / Move Editor.pathsImage to PathsExplorer.js
         / Reduce integration
-        > Plugin eval 
-        - Paths Explorer menu
-        - Paths Explorer on simple and minimal themes
+        / Plugin eval 
+        / Paths Explorer menu
+        / Paths Explorer on simple and minimal themes
     - Download SVG
         - Generete the SVG for download
         - Download button

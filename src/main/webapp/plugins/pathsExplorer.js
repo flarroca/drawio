@@ -3,50 +3,12 @@
  * dialog showing a read-only copy of the current diagram.
  */
 Draw.loadPlugin(function (ui) {
-	mxResources.parse('PathsExplorer=Paths Explorer');
+	mxResources.parse('pathsExplorer=Paths Explorer');
 
-	ui.actions.addAction('PathsExplorer', function () {
-		new PathsExplorer(ui).openDialog();
-	});
+	PathsExplorer.prototype.addAction(ui);
+	PathsExplorer.prototype.addToolbarButton(ui);
+	PathsExplorer.prototype.addMenuOption(ui);
 
-	// Add toolbar button when available
-	if (ui.toolbar != null) {
-		PathsExplorer.prototype.addToolbarButton(ui);
-	}
-
-	// Add to context menu (similar to explore.js)
-	const uiCreatePopupMenu = ui.menus.createPopupMenu;
-	ui.menus.createPopupMenu = function (menu, cell, evt) {
-		uiCreatePopupMenu.apply(this, arguments);
-		this.addMenuItems(menu, ['-', 'PathsExplorer'], null, evt);
-	};
-
-	const viewMenu = ui.menus.get('view');
-
-	if (viewMenu != null) {
-		const oldViewFunct = viewMenu.funct;
-		viewMenu.funct = function (menu, parent) {
-			const oldAddMenuItems = ui.menus.addMenuItems;
-			ui.menus.addMenuItems = function (m, keys, p, evt, trigger) {
-				if (m === menu && Array.isArray(keys)) {
-					const idx = keys.indexOf('fullscreen');
-					if (idx !== -1) {
-						keys = keys.slice();
-						keys.splice(idx - 1, 0, 'PathsExplorer');
-					}
-				}
-
-				return oldAddMenuItems.call(this, m, keys, p, evt, trigger);
-			};
-
-			try {
-				oldViewFunct.apply(this, arguments);
-			}
-			finally {
-				ui.menus.addMenuItems = oldAddMenuItems;
-			}
-		};
-	}
 });
 
 /**
@@ -633,7 +595,7 @@ PathsExplorer.prototype.addMenuOption = function (editorUi) {
 						const idx = keys.indexOf('fullscreen');
 						if (idx !== -1) {
 							keys = keys.slice();
-							keys.splice(idx - 1, 0, 'PathsExplorer');
+							keys.splice(idx - 1, 0, 'pathsExplorer');
 						}
 					}
 
