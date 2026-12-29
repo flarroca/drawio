@@ -701,7 +701,7 @@ Draw.loadPlugin(function (ui) {
 					const idx = keys.indexOf('fullscreen');
 					if (idx !== -1) {
 						keys = keys.slice();
-						keys.splice(idx + 1, 0, 'simpleExplorer');
+						keys.splice(idx - 1, 0, 'simpleExplorer');
 					}
 				}
 
