@@ -147,10 +147,44 @@ SimpleExplorer.prototype.createActions = function (close) {
 	actions.style.gap = '6px';
 	actions.style.zIndex = 1;
 
+	const downloadButton = this.createButton('peDownloadSvg', '\u2B73', mxResources.get('export') + ' SVG',
+		mxUtils.bind(this, function () {
+			this.downloadSvg();
+		}));
+	actions.appendChild(downloadButton);
+
 	const closeButton = this.createButton('peClose', '\u2715', mxResources.get('close'), close);
 	actions.appendChild(closeButton);
 
 	return actions;
+};
+
+/**
+ * Downloads the cloned graph as an SVG with transparent background, page size, and no embedded diagram code.
+ */
+SimpleExplorer.prototype.downloadSvg = function () {
+	if (this.graph == null) {
+		return;
+	}
+
+	const svgRoot = this.graph.getSvg(null, 1, 0, true);
+	const svg = mxUtils.getXml(svgRoot);
+	const filename = (this.editorUi != null ? this.editorUi.getBaseFilename() : 'diagram') + '.svg';
+
+	if (this.editorUi != null) {
+		this.editorUi.saveData(filename, 'svg', svg, 'image/svg+xml');
+	}
+	else {
+		const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+		const url = URL.createObjectURL(blob);
+		const a = document.createElement('a');
+		a.href = url;
+		a.download = filename;
+		document.body.appendChild(a);
+		a.click();
+		document.body.removeChild(a);
+		URL.revokeObjectURL(url);
+	}
 };
 
 /**

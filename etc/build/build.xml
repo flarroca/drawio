@@ -158,11 +158,10 @@ OUTPUT FILES (in src/main/webapp/js/):
 				<file name="TidyWindow.js" />
 			</sources>
 
-			<!-- Simple Explorer extension
+			<!-- Simple Explorer extension -->
 			<sources dir="${war.dir}/js/diagramly">
 				<file name="SimpleExplorer.js" />
-			</sources>
-			 -->
+			</sources>			
 		</jscomp>
 
 		<!-- Build orgchart.min.js -->
