@@ -484,4 +484,4 @@ if (urlParams['orgChartDev'] == '1')
 mxscript(drawDevUrl + 'js/diagramly/miro/MiroImporter.js');
 
 // Simple Explorer Import
-mxscript(drawDevUrl + 'js/diagramly/SimpleExplorer.js');
+// mxscript(drawDevUrl + 'js/diagramly/SimpleExplorer.js');
