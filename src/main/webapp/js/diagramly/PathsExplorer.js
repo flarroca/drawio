@@ -535,7 +535,6 @@ PathsExplorer.prototype.speedChange = function (value) {
  */
 PathsExplorer.prototype.addAction = function (editorUi) {
 	editorUi.actions.addAction('pathsExplorer', function () {
-		console.log('Paths Explorer from action');
 		new PathsExplorer(editorUi).openDialog();
 	});
 };
@@ -552,7 +551,6 @@ PathsExplorer.prototype.addToolbarButton = function (toolbar) {
 	if (toolbar != null) {
 		const toolbarImage = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGhlaWdodD0iMjRweCIgdmlld0JveD0iMCAtOTYwIDk2MCA5NjAiIHdpZHRoPSIyNHB4IiBmaWxsPSIjMDAwMDAwIj48cGF0aCBkPSJNMjQwLTc2MEw3NjAtNDgwTDI0MC0yMDBaIiAvPjwvc3ZnPg==';
 		var pathsButton = toolbar.editorUi.addButton(toolbarImage, mxResources.get('paths'), mxUtils.bind(toolbar, function () {
-			console.log('Paths Explorer from toolbar button');
 			new PathsExplorer(this.editorUi).openDialog();
 		}), toolbar.container);
 		pathsButton.setAttribute('data-min-width', toolbar.minWidth - 120);
