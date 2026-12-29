@@ -100,8 +100,6 @@ Toolbar.prototype.init = function()
 		tableMenu.setAttribute('title', mxResources.get('table'));
 		layoutMenu.setAttribute('title', mxResources.get('layout'));
 	}));
-
-	// if (typeof PathsExplorer === "function") PathsExplorer.prototype.addToolbarButton(this);
 };
 
 /**
