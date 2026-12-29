@@ -1,5 +1,5 @@
 # Workflow for deploying static content to GitHub Pages
-name: Deploy static content to Pages as extension 
+name: Deploy static content to Pages with Path Explorer extension 
 
 on:
   # Runs on pushes targeting the extension branch
