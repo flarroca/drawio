@@ -3,10 +3,12 @@
  * dialog showing a read-only copy of the current diagram.
  */
 Draw.loadPlugin(function (ui) {
-	mxResources.parse('pathsExplorer=Paths Explorer');
+	// Add toolbar button
+	PathsExplorer.prototype.addToolbarButton(ui.toolbar);
 
+	// Adds resource, action and menu option
+	mxResources.parse('pathsExplorer=Paths Explorer');
 	PathsExplorer.prototype.addAction(ui);
-	PathsExplorer.prototype.addToolbarButton(ui);
 	PathsExplorer.prototype.addMenuOption(ui);
 
 });
@@ -560,12 +562,11 @@ PathsExplorer.prototype.addAction = function (editorUi) {
  *    <path d="M240-760L760-480L240-200Z" />
  * </svg>
  */
-PathsExplorer.prototype.addToolbarButton = function (editorUi) {
-	const toolbar = editorUi.toolbar;
+PathsExplorer.prototype.addToolbarButton = function (toolbar) {
 	if (toolbar != null) {
 		const toolbarImage = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGhlaWdodD0iMjRweCIgdmlld0JveD0iMCAtOTYwIDk2MCA5NjAiIHdpZHRoPSIyNHB4IiBmaWxsPSIjMDAwMDAwIj48cGF0aCBkPSJNMjQwLTc2MEw3NjAtNDgwTDI0MC0yMDBaIiAvPjwvc3ZnPg==';
 		var pathsButton = toolbar.editorUi.addButton(toolbarImage, mxResources.get('paths'), mxUtils.bind(toolbar, function () {
-			new PathsExplorer(editorUi).openDialog();
+			new PathsExplorer(this.editorUi).openDialog();
 		}), toolbar.container);
 		pathsButton.setAttribute('data-min-width', toolbar.minWidth - 120);
 	}
@@ -631,8 +632,12 @@ PathsExplorer.prototype.openDialog = function () {
 				this.editorUi.actions.outlineWindow
 			);
 		}
+
 		if (this.editorUi.menus != null) {
 			windows.push(this.editorUi.menus.tagsWindow);
+			windows.push(this.editorUi.menus.sidebarWindow);
+			windows.push(this.editorUi.freehandWindow);
+			windows.push(this.editorUi.formatWindow);
 		}
 
 		for (var i = 0; i < windows.length; i++) {
@@ -2381,8 +2386,8 @@ PathsExplorer.prototype.animatePlayPathArrays = function (svgElement, pathArrays
 
 		// Animate circles race
 		const playScale = this.graph.view.scale;
-		const playRadius = 5 * playScale;
-		const playTextFontSize = 6 * playScale;
+		const playRadius = 6 * playScale;
+		const playTextFontSize = 7 * playScale;
 
 		const playGeometryElements = [];
 		for (var index = 0; index < pathArrays.play.paths.length; index++) {
