@@ -1,10 +1,10 @@
-# Simple workflow for deploying static content to GitHub Pages
-name: Deploy static content to Pages
+# Workflow for deploying static content to GitHub Pages
+name: Deploy static content to Pages as extension 
 
 on:
-  # Runs on pushes targeting the default branch
+  # Runs on pushes targeting the extension branch
   push:
-    branches: ["pages"]
+    branches: ["extension"]
     paths:
       - "src/main/webapp/**"
       - ".github/workflows/pages.yml"
