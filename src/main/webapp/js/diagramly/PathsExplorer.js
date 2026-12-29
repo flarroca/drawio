@@ -617,8 +617,12 @@ PathsExplorer.prototype.openDialog = function () {
 				this.editorUi.actions.outlineWindow
 			);
 		}
+
 		if (this.editorUi.menus != null) {
 			windows.push(this.editorUi.menus.tagsWindow);
+			windows.push(this.editorUi.menus.sidebarWindow);
+			windows.push(this.editorUi.freehandWindow);
+			windows.push(this.editorUi.formatWindow);
 		}
 
 		for (var i = 0; i < windows.length; i++) {
@@ -2367,8 +2371,8 @@ PathsExplorer.prototype.animatePlayPathArrays = function (svgElement, pathArrays
 
 		// Animate circles race
 		const playScale = this.graph.view.scale;
-		const playRadius = 5 * playScale;
-		const playTextFontSize = 6 * playScale;
+		const playRadius = 6 * playScale;
+		const playTextFontSize = 7 * playScale;
 
 		const playGeometryElements = [];
 		for (var index = 0; index < pathArrays.play.paths.length; index++) {
