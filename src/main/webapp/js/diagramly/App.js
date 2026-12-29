@@ -360,8 +360,7 @@ App.pluginRegistry = {'ex': 'plugins/explore.js',
 	'replay': 'plugins/replay.js', 'anon': 'plugins/anonymize.js',
 	'tr': 'plugins/trello.js',
 	'rnd': 'plugins/random.js',
-	'tags': 'plugins/tags.js',
-	'pathsExplorer': 'plugins/pathsExplorer.js',};
+	'tags': 'plugins/tags.js'};
 
 App.publicPlugin = [
 	'ex',
@@ -374,8 +373,7 @@ App.publicPlugin = [
 	'replay',
 	'anon',
 //	'rnd',
-	'tags',
-	'pathsExplorer'
+	'tags'
 ];
 
 /**
