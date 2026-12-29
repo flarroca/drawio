@@ -86,31 +86,30 @@
         x Stat use of count maps
         x Worker eval
         / light walk separate algorithm
-    > Paths window
-        / Rename log window to Paths
+    / Paths outline window
+        / Rename log window to Paths Outline
         / Remove close button window, logWindow.setClosable(false);
-        > Play sample log, instead of all paths
-            > Create play just sample
-            - Animate play calculate the linear path
-        ? Horizontal path, with label elipsis
-        ? Vertical path in a second level
+        / Path outline with stats
+        x Horizontal path, with label elipsis
+        x Vertical path in a second level
         x Edges in a third level
         x Paths pagination
-        - Paths filter
-        - Minimize reposition at the original bottom position 
-    - Drawio integration
+        x Paths filter
+        x Minimize reposition at the original bottom position 
+    > Drawio integration
         / Play icon on Toolbar.js
         / Move Editor.pathsImage to PathsExplorer.js
         / Reduce integration
-        - Plugin eval 
+        > Plugin eval 
         - Paths Explorer menu
         - Paths Explorer on simple and minimal themes
     - Download SVG
-        - Download button
         - Generete the SVG for download
-        - Add play, stats and routes on generated SVG
+        - Download button
+        - Add play and stats on generated SVG
         - Verify animations on generated SVG
-        - Report on download
+        ? Report on download
+    ? Report window
     - Walk improvements
         - Non recursive eval
         - Worker eval
@@ -118,7 +117,6 @@
         - Tests whidout starts and ends
         - Tests with no cycle
         - Tests with cycle
-        ? Tests for limits
     - Semantic eval
         - Node duration and max visits
         - OR and XOR

@@ -26,7 +26,9 @@ function PathsExplorer(srouceGraph, editorUi) {
 	this.edgeSample = 64;
 
 	this.maxDepth = 2;
+	this.minDepth = 2
 	this.maxVisited = 2;
+	this.minVisited = 1;
 	this.speed = 1;
 
 	this.route = true;
@@ -80,8 +82,8 @@ PathsExplorer.prototype.pauseButtonLabel = '\u23f8';
 PathsExplorer.prototype.stopButtonLabel = '\u23f9';
 PathsExplorer.prototype.closeButtonLabel = '\u2715';
 
-PathsExplorer.prototype.edgeNumberLabel = '#';
-PathsExplorer.prototype.nodeNumberLabel = '#';
+PathsExplorer.prototype.edgeNumberLabel = 'Edge ';
+PathsExplorer.prototype.nodeNumberLabel = 'Node ';
 
 PathsExplorer.prototype.zoomInLabel = '+';
 PathsExplorer.prototype.zoomOutLabel = '\u2212';
@@ -408,6 +410,12 @@ PathsExplorer.prototype.setMaxDepth = function (value) {
 	this.maxDepth = value;
 };
 
+/**
+ * Set min depth
+ */
+PathsExplorer.prototype.setMinDepth = function (value) {
+	this.minDepth = value;
+};
 
 /**
  * Set max visited
@@ -417,6 +425,14 @@ PathsExplorer.prototype.setMaxVisited = function (value) {
 	maxVisitedInput.value = value;
 	this.maxVisited = value;
 };
+
+/**
+ * Set min visited
+ */
+PathsExplorer.prototype.setMinVisited = function (value) {
+	this.minVisited = value;
+};
+
 
 /**
  * Set route
@@ -1142,174 +1158,118 @@ PathsExplorer.prototype.createLogWindow = function () {
 /**
  * Updates the content of the floating Log window
  */
-PathsExplorer.prototype.updateLogWindow = function (graph, pathArrays) {
+PathsExplorer.prototype.updateLogWindow = function (pathMaps, pathArrays) {
 	const tree = document.getElementById('peLogTree');
+	if (tree === null) {
+		return;
+	}
 	const empty = document.getElementById('peLogEmpty');
 
 	if (pathArrays === null || pathArrays.paths.length <= 0) {
-		if (tree !== null) {
-			tree.replaceChildren();
-		}
+		tree.replaceChildren();
 		if (empty !== null) {
 			empty.style.display = 'block';
 		}
 		return;
 	}
 
-	if (graph !== null) {
-		const model = graph.getModel();
-
-		const addText = function (parent, className, text) {
-			const span = document.createElement('span');
-			span.className = className;
-			mxUtils.write(span, text);
-			parent.appendChild(span);
-		};
-
-		const addStat = function (parent, className, visitStat, loopStat, maxDepthsStat, maxVisitedStat, missing) {
-
-			const span = document.createElement('span');
-			span.className = className;
-			parent.appendChild(span);
-
-			if (visitStat) {
-				const visitStatSpan = document.createElement('span');
-				visitStatSpan.style.color = visitStat.color;
-				visitStatSpan.title = visitStat.title;
-				visitStatSpan.innerHTML = ' ' + visitStat.label;
-				span.appendChild(visitStatSpan);
-			} else if (missing) {
-				const missingStatSpan = document.createElement('span');
-				missingStatSpan.style.color = '#ff0000'; // statLabelColorMissingNode
-				missingStatSpan.title = missing.title;
-				missingStatSpan.innerHTML = ' ' + missing.label;
-				span.appendChild(missingStatSpan);
-			}
-			if (loopStat) {
-				const loopStatSpan = document.createElement('span');
-				loopStatSpan.style.color = loopStat.color;
-				loopStatSpan.title = loopStat.title;
-				loopStatSpan.innerHTML = ' ' + loopStat.label;
-				span.appendChild(loopStatSpan);
-			}
-			if (maxDepthsStat) {
-				const maxDepthStatSpan = document.createElement('span');
-				maxDepthStatSpan.style.color = maxDepthsStat.color;
-				maxDepthStatSpan.title = maxDepthsStat.title;
-				maxDepthStatSpan.innerHTML = ' ' + maxDepthsStat.label;
-				span.appendChild(maxDepthStatSpan);
-			}
-			if (maxVisitedStat) {
-				const maxVisitedStatSpan = document.createElement('span');
-				maxVisitedStatSpan.style.color = maxVisitedStat.color;
-				maxVisitedStatSpan.title = maxVisitedStat.title;
-				maxVisitedStatSpan.innerHTML = ' ' + maxVisitedStat.label;
-				span.appendChild(maxVisitedStatSpan);
-			}
-		};
-
-		const getRow = function (cell, source) {
-			if (model.isLayer(cell)) {
-				return { name: graph.getLayerName(cell), kind: mxResources.get('layer') };
-			}
-			const label = graph.getPlainLabel(cell, graph.maxDescriptionLabelLength);
-			if (model.isEdge(cell) && source) {
-				return {
-					name: graph.getCellName(graph.getTerminalForDescription(cell, false)),
-					kind: label,
-					arrow: true
-				};
-			}
-			if (model.isEdge(cell)) {
-				return {
-					name: (label.length > 0) ? label : graph.getCellTypeName(cell),
-					kind: mxResources.get('connectorFromTo', [
-						graph.getCellName(graph.getTerminalForDescription(cell, true)),
-						graph.getCellName(graph.getTerminalForDescription(cell, false))
-					])
-				};
-			}
-			const type = graph.getCellTypeName(cell);
-			return (label.length > 0) ? { name: label, kind: type } : { name: type, kind: '' };
-		};
-
-		const createItem = function (cell, text, level, source) {
-			const li = document.createElement('li');
-			li.setAttribute('role', 'treeitem');
-			li.setAttribute('tabindex', '-1');
-			li.setAttribute('aria-label', text);
-			li.cell = cell;
-
-			if (model.isLayer(cell)) {
-				li.className = 'geTextOutlineLayer';
-			}
-
-			const row = document.createElement('div');
-			row.className = 'geTextOutlineItem';
-			row.style.paddingLeft = (2 + level * 18) + 'px';
-			row.setAttribute('aria-hidden', 'true');
-			row.setAttribute('title', text);
-
-			const toggle = document.createElement('span');
-			toggle.className = 'geTextOutlineToggle';
-			row.appendChild(toggle);
-
-			const parts = getRow(cell, source);
-			if (parts.arrow) {
-				addText(row, 'geTextOutlineArrow', '\u2192');
-			}
-			addText(row, 'geTextOutlineName', parts.name);
-			if (parts.kind.length > 0) {
-				// addText(row, 'geTextOutlineKind', parts.kind);
-
-				const visitStat = pathArrays.stats.labels.visits.get(cell.id);
-				const loopStat = pathArrays.stats.labels.loops.get(cell.id);
-				const maxDepthsStat = pathArrays.stats.labels.maxDepths.get(cell.id);
-				const maxVisitedStat = pathArrays.stats.labels.maxVisited.get(cell.id);
-				const missing = pathArrays.stats.missings.nodeSet.has(cell.id) ? { 'label': this.statVisitLabel + '0', 'title': 'not visited' } : null;
-
-				addStat(row, 'geTextOutlineKind', visitStat, loopStat, maxDepthsStat, maxVisitedStat, missing);
-			}
-
-			li.appendChild(row);
-			return li;
-		};
-
-		const addItems = function (nodes, ul, level) {
-			for (var i = 0; i < nodes.length; i++) {
-				const li = createItem(nodes[i].cell,
-					graph.getTextOutlineDescription(nodes[i].cell), level, nodes[i].source);
-				ul.appendChild(li);
-
-				if (nodes[i].children.length > 0) {
-					const group = document.createElement('ul');
-					group.setAttribute('role', 'group');
-					group.style.display = 'none'; // Collapsed by default
-					addItems(nodes[i].children, group, level + 1);
-
-					const chevron = document.createElement('img');
-					chevron.className = 'geAdaptiveAsset';
-					chevron.setAttribute('src', Editor.expandMoreImage);
-					li.firstChild.firstChild.appendChild(chevron);
-					li.appendChild(group);
-					li.setAttribute('aria-expanded', 'false'); // Collapsed by default
-
-					mxEvent.addListener(li.firstChild.firstChild, 'click', function (event) {
-						const expanded = li.getAttribute('aria-expanded') === 'true';
-						li.setAttribute('aria-expanded', expanded ? 'false' : 'true');
-						group.style.display = expanded ? 'none' : '';
-						chevron.style.transform = expanded ? 'rotate(-90deg)' : '';
-						mxEvent.consume(event);
-					});
-				}
-			}
-		};
-
-		const outline = graph.getTextOutline(1000);
-		addItems(outline.nodes, tree, 0);
-		empty.style.display = (outline.nodes.length === 0) ? 'block' : 'none';
+	tree.replaceChildren();
+	if (empty !== null) {
+		empty.style.display = 'none';
 	}
 
+	function addStat(nodeSpanElement, nodeStatsElement, title, stat) {
+		const statElement = document.createElement('span');
+		statElement.style.color = stat.color;
+		statElement.title = stat.title;
+		statElement.innerHTML = ' ' + stat.label;
+		nodeSpanElement.appendChild(statElement);
+
+		const titleElement = document.createElement('li');
+		titleElement.setAttribute('role', 'treeitem');
+		titleElement.setAttribute('tabindex', '-1');
+		titleElement.setAttribute('aria-label', title);
+		nodeStatsElement.appendChild(titleElement);
+
+		const titleRowElement = document.createElement('div');
+		titleRowElement.className = 'geTextOutlineItem';
+		titleRowElement.style.paddingLeft = '28px';
+		titleRowElement.setAttribute('aria-hidden', 'true');
+		titleRowElement.setAttribute('title', title);
+		titleElement.appendChild(titleRowElement);
+
+		const titleSpanElement = document.createElement('span');
+		titleSpanElement.className = 'geTextOutlineName';
+		titleSpanElement.innerHTML = stat.title;
+		titleSpanElement.style.color = stat.color;
+		titleRowElement.appendChild(titleSpanElement);
+	};
+
+
+	for (const [id, node] of pathMaps.nodeMap) {
+
+		const nodeElement = document.createElement('li');
+		nodeElement.setAttribute('role', 'treeitem');
+		nodeElement.setAttribute('tabindex', '-1');
+		nodeElement.setAttribute('aria-label', node.label);
+		tree.appendChild(nodeElement);
+
+		const nodeRowElement = document.createElement('div');
+		nodeRowElement.className = 'geTextOutlineItem';
+		nodeRowElement.style.paddingLeft = '2px';
+		nodeRowElement.setAttribute('aria-hidden', 'true');
+		nodeRowElement.setAttribute('title', node.label);
+		nodeElement.appendChild(nodeRowElement);
+
+		const nodeToggleElement = document.createElement('span');
+		nodeToggleElement.className = 'geTextOutlineToggle';
+		nodeRowElement.appendChild(nodeToggleElement);
+
+		const nodeSpanElement = document.createElement('span');
+		nodeSpanElement.className = 'geTextOutlineName';
+		nodeSpanElement.innerHTML = node.label
+		nodeRowElement.appendChild(nodeSpanElement);
+
+		const nodeStatsElement = document.createElement('ul');
+		nodeStatsElement.style.display = 'none';  // Collapsed by default
+		nodeStatsElement.setAttribute('role', 'group');
+		nodeElement.appendChild(nodeStatsElement);
+
+		const visitStat = pathArrays.stats.labels.visits.get(id);
+		const loopStat = pathArrays.stats.labels.loops.get(id);
+		const maxDepthsStat = pathArrays.stats.labels.maxDepths.get(id);
+		const maxVisitedStat = pathArrays.stats.labels.maxVisited.get(id);
+		const missing = pathArrays.stats.missings.nodeSet.has(id) ? { 'label': '#0', 'title': 'not visited', 'color': '#ff0000' } : null; // statLabelColorMissingNode
+
+		if (visitStat) {
+			addStat(nodeSpanElement, nodeStatsElement, 'Visited stats', visitStat);
+		} else if (missing) {
+			addStat(nodeSpanElement, nodeStatsElement, 'Missing stats', missing);
+		}
+		if (loopStat) {
+			addStat(nodeSpanElement, nodeStatsElement, 'Loop stats', loopStat); 
+		}
+		if (maxDepthsStat) {
+			addStat(nodeSpanElement, nodeStatsElement, 'Max depths stats', maxDepthsStat); 
+		}
+		if (maxVisitedStat) {
+			addStat(nodeSpanElement, nodeStatsElement, 'Max visited stats', maxVisitedStat); 
+		}
+
+		const nodeChevronElement = document.createElement('img');
+		nodeChevronElement.className = 'geAdaptiveAsset';
+		nodeChevronElement.setAttribute('src', Editor.expandMoreImage);
+		nodeElement.firstChild.firstChild.appendChild(nodeChevronElement);
+		nodeElement.setAttribute('aria-expanded', 'false');  // Collapsed by default
+
+		mxEvent.addListener(nodeElement.firstChild.firstChild, 'click', function (event) {
+			const expanded = nodeElement.getAttribute('aria-expanded') === 'true';
+			nodeElement.setAttribute('aria-expanded', expanded ? 'false' : 'true');
+			nodeStatsElement.style.display = expanded ? 'none' : '';
+			nodeChevronElement.style.transform = expanded ? 'rotate(-90deg)' : '';
+			mxEvent.consume(event);
+		});
+	}
 };
 
 /**
@@ -1781,7 +1741,7 @@ PathsExplorer.prototype.getPathArrays = function (pathMaps, maxDepth, maxVisited
 
 		this.updateLegends(legends);
 
-		this.updateLogWindow(this.graph, this.pathArrays);
+		this.updateLogWindow(this.pathMaps, this.pathArrays);
 
 		console.debug(this.pathArrays);
 		console.debug('walk ' + Math.round(performance.now() - timing) + 'ms');
@@ -1967,8 +1927,10 @@ PathsExplorer.prototype.lightWalkPathMaps = function (pathMaps, pathLimit) {
 				console.debug('Light walk ' + Math.round(performance.now() - timing) + 'ms');
 
 				this.setMaxDepth(depth);
+				this.setMinDepth(depth);
 				this.setMaxVisited(1);
-				this.setStatus('Ready to play, ajusted depth and visited', 5);
+				this.setMinVisited(1);
+				this.setStatus('Ready to play', 5);
 				return;
 			} else {
 				// console.debug(pathArrays);
@@ -1999,8 +1961,10 @@ PathsExplorer.prototype.lightWalkPathMaps = function (pathMaps, pathLimit) {
 				console.debug('Light walk ' + Math.round(performance.now() - timing) + 'ms');
 
 				this.setMaxDepth(depth);
+				this.setMinDepth(depth);
 				this.setMaxVisited(2);
-				this.setStatus('Ready to play, ajusted depth and visited', 5);
+				this.setMinVisited(2);
+				this.setStatus('Ready to play', 5);
 				return;
 			} else {
 				// console.debug(pathArrays);
