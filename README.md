@@ -2,9 +2,9 @@
 
 ## Abstract
 
-<img src="docs/Epc.svg" alt="epc" width="448" height="310" />
+<img src="docs/Epc.svg" alt="epc" width="620" height="434" />
 
-<img src="docs/EpcRace.svg" alt="epc" width="448" height="310" />
+<img src="docs/EpcRace.svg" alt="epc" width="620" height="434" />
 
 ## About
 
