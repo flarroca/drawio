@@ -2,12 +2,9 @@
 
 ## Abstract
 
-<div style="width: 444px; height: 311.5px; overflow: hidden;">
-   <img src="docs/Epc.svg" alt="epc" style="width: 888px; height: 623px; transform: scale(0.5); transform-origin: top left;" />
-</div>
-<div style="width: 444px; height: 311.5px; overflow: hidden;">
-   <img src="docs/EpcRace.svg" alt="epc" style="width: 888px; height: 623px; transform: scale(0.5); transform-origin: top left;" />
-</div>
+<img src="docs/Epc.svg" alt="epc" width="448" height="310" />
+
+<img src="docs/EpcRace.svg" alt="epc" width="448" height="310" />
 
 ## About
 

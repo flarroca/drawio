@@ -541,8 +541,10 @@ PathsExplorer.prototype.exportChange = function (value) {
 	svgCloneElement.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
 	// svgCloneElement.style = 'background: transparent; background-color: transparent; color-scheme: ' + (Editor.isDarkMode() ? 'dark' : 'light') + ';';
 	svgCloneElement.style.background = 'transparent';
-	svgCloneElement.style.backgroundColor =  'transparent'; 
+	svgCloneElement.style.backgroundColor = 'transparent';
 	svgCloneElement.style.colorScheme = (Editor.isDarkMode() ? 'dark' : 'light');
+
+	svgCloneElement.setAttribute('viewBox', '0 0 '+ svgCloneElement.style.minWidth + ' ' +svgCloneElement.style.minHeight);
 
 	// svgCloneElement.style.width = svgCloneElement.style.minWidth;
 	// svgCloneElement.style.minWidth = '';
