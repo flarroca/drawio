@@ -539,7 +539,15 @@ PathsExplorer.prototype.exportChange = function (value) {
 	const svgCloneElement = this.getSvgElement().cloneNode(true);
 	svgCloneElement.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
 	svgCloneElement.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
-	svgCloneElement.style = 'background: transparent; background-color: transparent; color-scheme: ' + (Editor.isDarkMode() ? 'dark' : 'light') + ';';
+	// svgCloneElement.style = 'background: transparent; background-color: transparent; color-scheme: ' + (Editor.isDarkMode() ? 'dark' : 'light') + ';';
+	svgCloneElement.style.background = 'transparent';
+	svgCloneElement.style.backgroundColor =  'transparent'; 
+	svgCloneElement.style.colorScheme = (Editor.isDarkMode() ? 'dark' : 'light');
+
+	svgCloneElement.style.width = svgCloneElement.style.minWidth;
+	svgCloneElement.style.minWidth = '';
+	svgCloneElement.style.height = svgCloneElement.style.minHeight;
+	svgCloneElement.style.minHeight = '';
 
 	const xmlSerializer = new XMLSerializer();
 	const svgCloneString = xmlSerializer.serializeToString(svgCloneElement);
