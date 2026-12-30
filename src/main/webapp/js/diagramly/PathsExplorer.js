@@ -49,6 +49,7 @@ function PathsExplorer(editorUi) {
 	this.maxDepthChange = PathsExplorer.prototype.maxDepthChange.bind(this);
 	this.maxVisitedChange = PathsExplorer.prototype.maxVisitedChange.bind(this);
 	this.speedChange = PathsExplorer.prototype.speedChange.bind(this);
+	this.exportChange = PathsExplorer.prototype.exportChange.bind(this);
 
 	this.close = PathsExplorer.prototype.close.bind(this);
 	this.handleKeys = PathsExplorer.prototype.handleKeys.bind(this);
@@ -531,6 +532,37 @@ PathsExplorer.prototype.speedChange = function (value) {
 };
 
 /**
+ * Change export
+ */
+PathsExplorer.prototype.exportChange = function (value) {
+
+	const svgCloneElement = this.getSvgElement().cloneNode(true);
+	svgCloneElement.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+	svgCloneElement.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
+	svgCloneElement.style = 'background: transparent; background-color: transparent; color-scheme: ' + (Editor.isDarkMode() ? 'dark' : 'light') + ';';
+
+	const xmlSerializer = new XMLSerializer();
+	const svgCloneString = xmlSerializer.serializeToString(svgCloneElement);
+
+	const filename = (this.editorUi != null ? this.editorUi.getBaseFilename() : 'diagram') + '.svg';
+	if (this.editorUi != null) {
+		this.editorUi.saveData(filename, 'svg', svgCloneString, 'image/svg+xml');
+	}
+	else {
+		const blob = new Blob([svgCloneString], { type: 'image/svg+xml;charset=utf-8' });
+		const url = URL.createObjectURL(blob);
+		const a = document.createElement('a');
+		a.href = url;
+		a.download = filename;
+		document.body.appendChild(a);
+		a.click();
+		document.body.removeChild(a);
+		URL.revokeObjectURL(url);
+	}
+};
+
+
+/**
  * Add an action to the editor
  */
 PathsExplorer.prototype.addAction = function (editorUi) {
@@ -775,6 +807,11 @@ PathsExplorer.prototype.createParameters = function (statChange, routeChange, ma
 	const speedEntry = this.createEntry('Speed');
 	this.createInputIntStepper(speedEntry, 'peDurationInput', 'Speed', speedChange, this.speed, 1, 200, 'x');
 	section.appendChild(speedEntry);
+
+	const exportEntry = this.createEntry('Export');
+	const exportButton = this.createButton('peExport', '\u2B73', 'Export', this.exportChange, '8px 0px 0px auto');
+	exportEntry.appendChild(exportButton);
+	section.appendChild(exportEntry);
 
 	return content;
 };
@@ -1455,7 +1492,7 @@ PathsExplorer.prototype.getSvgElement = function () {
  * also used for the controls of presentation mode. The title is the name of
  * the button for assistive technologies. Depends on `mxUtils` and `mxEvent`
  */
-PathsExplorer.prototype.createButton = function (id, text, title, click) {
+PathsExplorer.prototype.createButton = function (id, text, title, click, margin = null) {
 	const button = document.createElement('button');
 	button.id = id;
 	button.setAttribute('type', 'button');
@@ -1477,6 +1514,9 @@ PathsExplorer.prototype.createButton = function (id, text, title, click) {
 	button.style.outlineOffset = '2px';
 	button.setAttribute('title', title);
 	button.setAttribute('aria-label', title);
+	if (margin != null) {
+		button.style.margin = margin;
+	}
 
 	const label = document.createElement('span');
 	label.id = id + 'Label';
