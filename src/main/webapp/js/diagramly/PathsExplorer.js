@@ -544,10 +544,10 @@ PathsExplorer.prototype.exportChange = function (value) {
 	svgCloneElement.style.backgroundColor =  'transparent'; 
 	svgCloneElement.style.colorScheme = (Editor.isDarkMode() ? 'dark' : 'light');
 
-	svgCloneElement.style.width = svgCloneElement.style.minWidth;
-	svgCloneElement.style.minWidth = '';
-	svgCloneElement.style.height = svgCloneElement.style.minHeight;
-	svgCloneElement.style.minHeight = '';
+	// svgCloneElement.style.width = svgCloneElement.style.minWidth;
+	// svgCloneElement.style.minWidth = '';
+	// svgCloneElement.style.height = svgCloneElement.style.minHeight;
+	// svgCloneElement.style.minHeight = '';
 
 	const xmlSerializer = new XMLSerializer();
 	const svgCloneString = xmlSerializer.serializeToString(svgCloneElement);
