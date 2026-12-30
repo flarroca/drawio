@@ -96,19 +96,26 @@
         x Paths pagination
         x Paths filter
         x Minimize reposition at the original bottom position 
-    > Drawio integration
+    / Drawio integration
         / Play icon on Toolbar.js
         / Move Editor.pathsImage to PathsExplorer.js
         / Reduce integration
-        > Plugin eval 
-        - Paths Explorer menu
-        - Paths Explorer on simple and minimal themes
-    - Download SVG
-        - Generete the SVG for download
-        - Download button
-        - Add play and stats on generated SVG
-        - Verify animations on generated SVG
-        ? Report on download
+        / Plugin eval 
+        / Paths Explorer menu
+        / Paths Explorer on simple and minimal themes
+    / Download SVG
+        / Generete the SVG for download
+        / Download button
+        x Add play and stats on generated SVG
+        / Verify animations on generated SVG
+        x Report on download
+    > Release 0.9 version
+        - Readme.md
+            - Abstract
+            - EPC flowchart
+            - Video demo
+            - Lamp doesn't work, example
+            - L
     ? Report window
     - Walk improvements
         - Non recursive eval
