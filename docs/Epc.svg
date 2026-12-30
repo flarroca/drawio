@@ -1,5 +1,5 @@
 <svg
-    style="left: 0px; top: 0px; width: 100%; height: 100%; display: block; min-width: 896px; min-height: 620px; background: none; color-scheme: dark;"
+    style="left: 0px; top: 0px; width: 100%; height: 100%; display: block; min-width: 896px; min-height: 620px; background: none; color-scheme: dark; transform: scale(0.5); transform-origin: top left;"
     xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
     viewBox="0 0 896px 620px">
     <g>
