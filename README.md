@@ -2,7 +2,7 @@
 
 ## Abstract
 
-<img src="docs/Epc.svg" alt="epc" style="min-width: 1074px; min-height: 620px;" />
+<img src="docs/Epc.svg" alt="epc" style="width: 100%" />
 
 ## About
 
