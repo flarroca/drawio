@@ -560,7 +560,6 @@ PathsExplorer.prototype.exportChange = function (value) {
 		const blob = new Blob([svgCloneString], { type: 'image/svg+xml;charset=utf-8' });
 		const url = URL.createObjectURL(blob);
 		const a = document.createElement('a');
-		a.style.minWidth
 		a.href = url;
 		a.download = filename;
 		document.body.appendChild(a);

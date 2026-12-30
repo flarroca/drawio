@@ -4,6 +4,8 @@
 
 <img src="docs/Epc.svg" alt="epc" style="width: 100%; height: 626px;" />
 
+<img src="docs/EpcRace.svg" alt="epc" style="width: 100%; height: 620px;" />
+
 ## About
 
 draw.io is a configurable diagramming and whiteboarding application, jointly owned and developed by draw.io Ltd (previously named JGraph) and draw.io AG. We also run a production deployment at https://app.diagrams.net.
