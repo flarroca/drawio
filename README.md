@@ -4,11 +4,9 @@
 
 Animate your draw.io diagrams to visualize the flow of the graph. Try https://flarroca.github.io/drawio, use the `▶` icon in the toolbar, or `View` > `Paths Explorer`, then press play to animate your graph. Use the `⭳` export button to download an animated SVG, change parameters to explore more, look at stats and the `Paths Outline`.
 
-![EPC](docs/Epc.svg)
+![EPC](docs/Epc.svg) ![Lamp doesn't work race](docs/LampDoesntWorkRace.svg)
 
-![EPC](docs/EpcRace.svg) ![Cross Functional](docs/CrossFunctional.svg) 
-
-![Lamp doesn't work](docs/LampDoesntWork.svg) ![Lamp doesn't work race](docs/LampDoesntWorkRace.svg)
+![Lamp doesn't work](docs/LampDoesntWork.svg) ![EPC](docs/EpcRace.svg) ![Cross Functional](docs/CrossFunctional.svg)  
 
 ## About
 
