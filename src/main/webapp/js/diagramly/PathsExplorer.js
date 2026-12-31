@@ -235,7 +235,7 @@ PathsExplorer.prototype.playChange = function () {
  * Play status 
  */
 PathsExplorer.prototype.getPlayMaxDuration = function (pathArrays, routeDuration, raceDuration, speed) {
-	if (this.isRace()) {
+	if (!this.isRace()) {
 		return Math.round(((routeDuration / speed) + (200 / speed / 1000)) * pathArrays.play.paths.length);
 	}
 	return Math.round(pathArrays.play.maxDuration + Math.max(Math.round(raceDuration / speed * 1000), 1) / 1000);
