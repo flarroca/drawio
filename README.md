@@ -6,7 +6,7 @@ Animate your draw.io diagrams to visualize the flow of the graph. Try https://fl
 
 ![epc](docs/Epc.svg)
 
-![epc](docs/EpcRace.svg)
+![epc](docs/EpcRace.svg) ![Lamp doesn't work](docs/LampDoesntWork.svg) ![Lamp doesn't work race](docs/LampDoesntWorkRace.svg)
 
 ## About
 
