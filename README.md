@@ -10,6 +10,8 @@ Animate your draw.io diagrams to visualize the flow of the graph. Try https://fl
 
  ![Cross Functional](docs/CrossFunctional.svg) ![Lamp doesn't work race](docs/LampDoesntWorkRace.svg)
 
+(reload the page to restart SVG animations)
+
 ## About
 
 draw.io is a configurable diagramming and whiteboarding application, jointly owned and developed by draw.io Ltd (previously named JGraph) and draw.io AG. 
