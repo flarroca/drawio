@@ -297,7 +297,11 @@ EditorUi.prototype.createPluginsLayout = function(dlg, skin)
 	if (c.select != null && c.add != null && typeof App !== 'undefined' &&
 		App.publicPlugin != null && App.pluginRegistry != null)
 	{
-		body.appendChild(skin.createSectionHead(mxResources.get('builtinPluginsCaption')));
+		// Built-in plugins as the resource is written, in sentence case as
+		// the heads of the dialogs (no copy of the resource), or the head
+		// of a configuration of before
+		body.appendChild(skin.createSectionHead(Editor.getRetiredResource(
+			'builtinPluginsCaption', null, mxResources.get('builtinPlugins'))));
 		var group = document.createElement('div');
 		group.className = cls.group;
 		body.appendChild(group);
@@ -1340,7 +1344,9 @@ EditorUi.prototype.createLanguagesLayout = function(elt, c, skin)
  * Units, Editing, Saving, Advanced) on the Form template, each row runs its
  * item. Fusion shows it for … › Settings… (the menu simpleSettings of
  * SimpleMenus.js), Simple for All settings..., the last item of its Settings
- * menu (the menu allSettings: the items of the Settings menu and Autosave).
+ * menu (the menu allSettings: the items of the Settings menu and Autosave),
+ * since 16 December 2026 also Sketch and Minimal (their Settings menu),
+ * Classic and Atlas (the last item of Extras).
  *
  * The layout (EditorUi.showSettingsDialog) takes a skin: the Classic skin
  * (SettingsDialogLayout.skins.classic, docs/dialog-style-guide.md, its CSS
@@ -1384,7 +1390,8 @@ SettingsDialogLayout.windowMargin = 32;
 SettingsDialogLayout.sections = {theme: 'appearance', highContrast: 'appearance',
 	language: 'language', diagramLanguage: 'language', units: 'units', tooltips: 'editing',
 	collapseExpand: 'editing', animations: 'editing', zoomWheel: 'editing', spellCheck: 'editing',
-	googleFonts: 'editing', hideInlineToolbar: 'editing', autosave: 'saving', autoBkp: 'saving', drafts: 'saving'};
+	googleFonts: 'editing', hideInlineToolbar: 'editing',
+	hideFloatingToolbar: 'editing', autosave: 'saving', autoBkp: 'saving', drafts: 'saving'};
 
 /**
  * Order and headlines of the sections of the Settings dialog.
@@ -1429,9 +1436,9 @@ SettingsDialogLayout.currentChoices = {
 /**
  * Returns true if Simple has All settings... (the Settings dialog in the
  * Classic skin): the feature settingsDialog of Editor.featureDefaults
- * (settingsDialog in the configuration and the URL), on in Simple, off in
- * Classic, Sketch, Minimal and Atlas. Fusion has its own Settings… (the
- * theme Fusion always has the dialog).
+ * (settingsDialog in the configuration and the URL), on in Simple and,
+ * online and in the desktop app, in Classic, Sketch, Minimal and Atlas.
+ * Fusion has its own Settings… (the theme Fusion always has the dialog).
  */
 Editor.isSettingsDialogEnabled = function()
 {
@@ -1870,6 +1877,14 @@ EditorUi.prototype.showSettingsDialog = function(menuName, skin)
 	// items of a submenu of a plugin can be one choice)
 	var updates = [];
 
+	var updateSwitches = function()
+	{
+		for (var i = 0; i < updates.length; i++)
+		{
+			updates[i]();
+		}
+	};
+
 	var addSwitch = function(name, entry)
 	{
 		var action = (entry.action != null) ? ui.actions.get(entry.action) : null;
@@ -1887,11 +1902,7 @@ EditorUi.prototype.showSettingsDialog = function(menuName, skin)
 		var s = skin.createSwitch(ui, entry.title, hint, checked(), function()
 		{
 			run(entry, null, false);
-
-			for (var i = 0; i < updates.length; i++)
-			{
-				updates[i]();
-			}
+			updateSwitches();
 		});
 
 		updates.push(function()
@@ -2151,8 +2162,10 @@ EditorUi.prototype.showSettingsDialog = function(menuName, skin)
 	}
 
 	// The sections in their order, each with its headline, the sections of
-	// submenus before Advanced
-	var order = SettingsDialogLayout.order.slice();
+	// submenus before Advanced; the skin can add sections of its own
+	// (skin.order with the builders of skin.builders, Canvas of Fusion),
+	// which get the form and the updates of the switches
+	var order = ((skin.order != null) ? skin.order : SettingsDialogLayout.order).slice();
 	var index = mxUtils.indexOf(order, 'advanced');
 	Array.prototype.splice.apply(order, [(index >= 0) ? index : order.length, 0].concat(menuSections));
 
@@ -2161,6 +2174,12 @@ EditorUi.prototype.showSettingsDialog = function(menuName, skin)
 		var section = order[i];
 		var actions = null;
 		var head = null;
+		var builder = own(skin.builders, section);
+
+		if (builder != null)
+		{
+			builder(ui, form, updates);
+		}
 
 		for (var j = 0; j < parents.length; j++)
 		{
@@ -2168,10 +2187,12 @@ EditorUi.prototype.showSettingsDialog = function(menuName, skin)
 
 			if (p.section == section)
 			{
+				// The key of the section is for the skin (the sections of
+				// Fusion that fold)
 				if (head == null)
 				{
 					head = form.section((menuTitles[section] != null) ? menuTitles[section] :
-						mxResources.get(SettingsDialogLayout.titles[section]));
+						mxResources.get(SettingsDialogLayout.titles[section]), section);
 				}
 
 				if (p.action != null)
@@ -2222,27 +2243,65 @@ EditorUi.prototype.showSettingsDialog = function(menuName, skin)
 	}
 
 	skin.show(this, elt, form);
+
+	// Mathematical Typesetting turns math on only once the math bundle has
+	// loaded (the action of Menus.js waits for it), after its switch ran, so
+	// the switches show the state of their actions again when math changed
+	// (also by Undo or a collaborator, ChangePageSetup) until the dialog
+	// closed
+	if (updates.length > 0)
+	{
+		var closed = false;
+
+		var hideListener = function(sender, evt)
+		{
+			var dlg = evt.getProperty('dialog');
+
+			if (!closed && dlg != null && dlg.container != null && dlg.container.contains(elt))
+			{
+				closed = true;
+				ui.removeListener(updateSwitches);
+
+				// Removed after the event, as a listener that removes itself
+				// while the event is fired skips the next listener (such as
+				// the cleanup of a plugin added while the dialog was open)
+				window.setTimeout(function()
+				{
+					ui.editor.removeListener(hideListener);
+				}, 0);
+			}
+		};
+
+		this.addListener('mathEnabledChanged', updateSwitches);
+		this.editor.addListener('hideDialog', hideListener);
+	}
 };
 
 /**
- * Returns true if the Settings menu of Simple ends with All settings...: the
- * feature settingsDialog (Editor.isSettingsDialogEnabled) in the themes
- * whose Settings menu is the menu extras of Simple (Simple, and Sketch and
- * Minimal where the configuration or the URL turn it on), not in Fusion,
- * which has Settings… in its … menu, not in the viewer and not where the
- * configuration hides the Settings menu (hideMenuItems with extras, as
- * Menus.addSubmenu and isSimpleSettingsMenuShown of Fusion do), so the
+ * Returns true if the Settings menu (the menu extras) ends with All
+ * settings...: the feature settingsDialog (Editor.isSettingsDialogEnabled)
+ * in Simple, Sketch, Minimal, Classic (also ui=dark) and Atlas (the last
+ * four since the driver's decision of 16 December 2026, Every dialog of
+ * Fusion in every theme), not in Fusion, which has Settings… in its … menu,
+ * not in the viewer and not where the configuration hides the Settings menu
+ * (hideMenuItems with extras, as Menus.addSubmenu and
+ * isSimpleSettingsMenuShown of Fusion do, and in Classic and Atlas
+ * hideMenus with extras, which takes Extras from the menubar), so the
  * action search and the shape search do not offer it either.
  */
 EditorUi.prototype.isAllSettingsShown = function()
 {
 	// Menus.init asks before this.menus is set (hideMenuItems is on the
 	// prototype, see Editor.configure)
-	var hidden = ((this.menus != null) ? this.menus : Menus.prototype).hiddenMenuItems;
+	var menus = (this.menus != null) ? this.menus : Menus.prototype;
+	var hidden = menus.hiddenMenuItems;
+	var theme = Editor.getFeatureTheme();
 
-	// Simple without Fusion; Sketch and Minimal are never Fusion
+	// Simple without Fusion; Sketch, Minimal, Classic and Atlas are never Fusion
 	return (Editor.isSimpleClassic() || // SIMPLE-CLASSIC
-		Editor.currentTheme == 'sketch' || Editor.currentTheme == 'min') &&
+		theme == 'sketch' || theme == 'min' || ((theme == 'kennedy' || theme == 'atlas') &&
+		// Extras of the menubar of Classic and Atlas is gone with hideMenus
+		(menus.defaultMenuItems == null || mxUtils.indexOf(menus.defaultMenuItems, 'extras') >= 0))) &&
 		!this.editor.isChromelessView() && Editor.isSettingsDialogEnabled() &&
 		(hidden == null || !hidden['extras']);
 };
@@ -2268,8 +2327,39 @@ EditorUi.prototype.showAllSettingsDialog = function()
 	var menusAddMenu = Menus.prototype.addMenu;
 
 	/**
-	 * All settings... stays the last item of the Settings menu of Simple
-	 * where plugins add items to it (after menu.funct of extras or with
+	 * Adds All settings... to the given menu at the place that the menu
+	 * extras of Menus.js recorded: where it was if nothing came after it,
+	 * else after the items of plugins after a separator.
+	 */
+	var addAllSettings = function(menus, popupMenu, parent, place)
+	{
+		if (popupMenu.itemCount == place.count)
+		{
+			// The separator before the item as it was at its place, the one
+			// for plugins after it (menus without smart separators have it
+			// before the item)
+			if (popupMenu.smartSeparators)
+			{
+				(parent || popupMenu).willAddSeparator = place.separator;
+			}
+
+			menus.addMenuItem(popupMenu, 'allSettings', parent);
+
+			if (popupMenu.smartSeparators)
+			{
+				popupMenu.addSeparator(parent);
+			}
+		}
+		else
+		{
+			popupMenu.addSeparator(parent);
+			menus.addMenuItem(popupMenu, 'allSettings', parent);
+		}
+	};
+
+	/**
+	 * All settings... stays the last item of the Settings menu where plugins
+	 * add items to it (after menu.funct of extras or with
 	 * addPluginMenuItems): the menu extras of Menus.js records its place
 	 * (allSettingsPlace), the item follows Configuration... where nothing
 	 * came after it, or else the items of the plugins after a separator.
@@ -2296,28 +2386,26 @@ EditorUi.prototype.showAllSettingsDialog = function()
 
 		if (place.count != null)
 		{
-			if (popupMenu.itemCount == place.count)
-			{
-				// The separator before the item as it was at its place, the one
-				// for plugins after it (menus without smart separators have it
-				// before the item)
-				if (popupMenu.smartSeparators)
-				{
-					(parent || popupMenu).willAddSeparator = place.separator;
-				}
+			addAllSettings(this, popupMenu, parent, place);
+		}
+	};
 
-				this.addMenuItem(popupMenu, 'allSettings', parent);
+	var menusAppendPluginMenuItems = Menus.prototype.appendPluginMenuItems;
 
-				if (popupMenu.smartSeparators)
-				{
-					popupMenu.addSeparator(parent);
-				}
-			}
-			else
-			{
-				popupMenu.addSeparator(parent);
-				this.addMenuItem(popupMenu, 'allSettings', parent);
-			}
+	/**
+	 * The menubar of Classic and Atlas (createMenubar of grapheditor) shows
+	 * Extras without Menus.addMenu: the menu extras records the place of All
+	 * settings... in the popup menu, the item follows the items of plugins.
+	 */
+	Menus.prototype.appendPluginMenuItems = function(name, popupMenu, parent)
+	{
+		menusAppendPluginMenuItems.apply(this, arguments);
+
+		if (name == 'extras' && popupMenu != null && popupMenu.allSettingsPlace != null)
+		{
+			var place = popupMenu.allSettingsPlace;
+			popupMenu.allSettingsPlace = null;
+			addAllSettings(this, popupMenu, parent, place);
 		}
 	};
 
@@ -2330,13 +2418,15 @@ EditorUi.prototype.showAllSettingsDialog = function()
 		var menus = this;
 		var ui = this.editorUi;
 
-		var action = ui.actions.addAction('allSettings...', function()
+		// Settings... in every theme (one name per command, Kym and the driver,
+		// 17 December 2026, docs/fusion-glossary.md; All settings is a keyword)
+		var action = ui.actions.put('allSettings', new Action('settings...', function()
 		{
 			if (ui.isAllSettingsShown())
 			{
 				ui.showAllSettingsDialog();
 			}
-		});
+		}));
 
 		// Not listed where the Settings menu has no All settings... (eg. in
 		// the action search of Classic)
@@ -2366,7 +2456,11 @@ EditorUi.prototype.showAllSettingsDialog = function()
 				menus.allSettingsMenu = previous;
 			}
 
-			if (urlParams['embed'] != '1')
+			// Autosave of File where the Settings menu has none (Simple, Sketch
+			// and Minimal, see the menu extras of Menus.js; Extras of Classic
+			// and Atlas has it)
+			if (urlParams['embed'] != '1' && (Editor.currentTheme == 'simple' ||
+				Editor.currentTheme == 'sketch' || Editor.currentTheme == 'min'))
 			{
 				menus.addMenuItems(menu, ['autosave'], parent);
 			}

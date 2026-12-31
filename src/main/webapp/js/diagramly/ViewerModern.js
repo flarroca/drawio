@@ -38,7 +38,8 @@
  * layer names, tags, titles and language names are written as text
  * (mxUtils.write), languages come only from attribute names that match
  * languagePattern, Edit opens links through Graph.openLink (sanitized) or
- * the editor with the diagram (Editor.editAsNew), and the images of
+ * the editor with the diagram (Editor.editAsNew with keepHash, by
+ * postMessage to the origin of the editor, not in a URL), and the images of
  * toolbar-buttons come from the configuration of the page, as before.
  */
 var ViewerModern = function(viewer)
@@ -1192,7 +1193,7 @@ ViewerModern.prototype.createControls = function()
 			var group = this.createGroup(token);
 
 			this.prevBtn = this.addControl(group, this.createButton(ViewerModern.icons.chevronLeft,
-				ViewerModern.res('previousPage', null, 'Previous Page'), function()
+				ViewerModern.res('previousPage', null, 'Previous page'), function()
 			{
 				viewer.selectPage(viewer.currentPage - 1);
 			}), false, hasPages).elt;
@@ -1206,7 +1207,7 @@ ViewerModern.prototype.createControls = function()
 			this.pageBtn.setAttribute('aria-expanded', 'false');
 
 			this.nextBtn = this.addControl(group, this.createButton(ViewerModern.icons.chevronRight,
-				ViewerModern.res('nextPage', null, 'Next Page'), function()
+				ViewerModern.res('nextPage', null, 'Next page'), function()
 			{
 				viewer.selectPage(viewer.currentPage + 1);
 			}), false, hasPages).elt;
@@ -1216,13 +1217,13 @@ ViewerModern.prototype.createControls = function()
 			var group = this.createGroup(token);
 
 			this.addControl(group, this.createButton(ViewerModern.icons.minus,
-				ViewerModern.res('zoomOut', null, 'Zoom Out'), function()
+				ViewerModern.res('zoomOut', null, 'Zoom out'), function()
 			{
 				graph.zoomOut();
 			}), true, always);
 
 			this.addControl(group, this.createButton(ViewerModern.icons.plus,
-				ViewerModern.res('zoomIn', null, 'Zoom In'), function()
+				ViewerModern.res('zoomIn', null, 'Zoom in'), function()
 			{
 				graph.zoomIn();
 			}), true, always);
@@ -1253,7 +1254,7 @@ ViewerModern.prototype.createControls = function()
 		else if (token == 'language')
 		{
 			this.languageBtn = this.addMenuButton(this.createGroup(token), ViewerModern.icons.globe,
-				ViewerModern.res('diagramLanguage', null, 'Diagram Language'), this.createLanguageMenu,
+				ViewerModern.res('diagramLanguage', null, 'Diagram language'), this.createLanguageMenu,
 				mxUtils.bind(this, function()
 			{
 				return viewer.getTranslationsMode() != 'off' && (this.languages.length > 0 ||
@@ -1427,8 +1428,14 @@ ViewerModern.prototype.edit = function()
 		var index = viewer.getShownPage();
 		var pageId = (index >= 0 && viewer.diagrams.length > 1) ?
 			viewer.diagrams[index].getAttribute('id') : null;
+		// The copy that the editor keeps in the session of its tab until the
+		// first change, so that it shows the diagram with the pop effect (see
+		// App.popInCells) and a refresh shows it with the pop again. The
+		// diagram is not in a URL, which the history of the browser keeps
+		// (Claude Code Review of the release PR #2529), except in a web app
+		// of the home screen of iOS (see Editor.editAsNew)
 		viewer.editor.editAsNew(viewer.xml, (config.title != null) ?
-			String(config.title) : null, null, pageId);
+			String(config.title) : null, null, pageId, 'pop', true);
 	}
 };
 
@@ -1670,9 +1677,9 @@ ViewerModern.prototype.update = function()
 				'Page {1} of {2}') + ': ' + this.getPageName(index);
 			this.pageBtn.setAttribute('title', label);
 			this.pageBtn.setAttribute('aria-label', label);
-			this.prevBtn.setAttribute('title', ViewerModern.res('previousPage', null, 'Previous Page') +
+			this.prevBtn.setAttribute('title', ViewerModern.res('previousPage', null, 'Previous page') +
 				': ' + this.getPageName(mxUtils.mod(index - 1, count)));
-			this.nextBtn.setAttribute('title', ViewerModern.res('nextPage', null, 'Next Page') +
+			this.nextBtn.setAttribute('title', ViewerModern.res('nextPage', null, 'Next page') +
 				': ' + this.getPageName(mxUtils.mod(index + 1, count)));
 		}
 	}
@@ -1721,7 +1728,7 @@ ViewerModern.prototype.updateFitButton = function()
 	{
 		var fit = this.graph.isActualSize();
 		var title = (fit) ? ViewerModern.res('fit', null, 'Fit') :
-			ViewerModern.res('actualSize', null, 'Actual Size');
+			ViewerModern.res('actualSize', null, 'Actual size');
 
 		if (this.fitBtn.getAttribute('title') != title)
 		{

@@ -18,15 +18,23 @@
  * variables (test/public-mirror, check server-public).
  *
  * Variables:
- * - SITE_URL (required): the draw.io site whose files the scripts are built
- *   from (shapes, stencils, the reader) and whose editor /i/ opens, such as
+ * - SITE_URL: the draw.io site whose files the scripts are built from
+ *   (shapes, stencils, the reader) and whose editor /i/ opens, such as
  *   https://drawio.example.com or https://example.com/drawio: an http or
- *   https URL without user, password, query and fragment. Without it every
- *   request answers 500: the host of the request is never a default, as a
- *   client can send any host.
+ *   https URL without user, password, query and fragment. Without it and
+ *   FILES_URL every request answers 500, and without it /i/ does: the host
+ *   of the request is never a default, as a client can send any host.
+ * - FILES_URL: where the files of the site are read, if not from SITE_URL:
+ *   a URL as SITE_URL that only this worker's runtime needs to reach (the
+ *   self-hosted image reads its own webapp there). With it and without
+ *   SITE_URL, the viewer loader adds the viewer that sits next to itself,
+ *   as the page loaded it (document.currentScript), or none where that is
+ *   no script element (OWN_VIEWER_LOADER), and reads no URL of fetch=: a
+ *   server without SITE_URL is no open relay.
  * - VIEWER_URL: the viewer script that the viewer loader adds, an http or
  *   https URL without user and password. Default
- *   SITE_URL/js/viewer-static.min.js.
+ *   SITE_URL/js/viewer-static.min.js, or without SITE_URL
+ *   js/viewer-static.min.js next to the viewer loader.
  * - SERVLET_EMBED_HOSTS: the hosts whose /embed.js is EmbedServlet's script,
  *   separated by spaces or commas; *.example.com is every subdomain of
  *   example.com. None without it.
@@ -42,6 +50,13 @@
  *   or commas. None without it.
  * - EMBEDJS_LAST_MODIFIED: the Last-Modified of the viewer loader (the time
  *   of the deploy). Without it none, and no 304.
+ * - OUTBOUND_CHECKS_PORTS: 1 where the runtime's outbound checks the port
+ *   of every request, redirects included (the self-hosted image's
+ *   egress.mjs, against DRAWIO_PROXY_ALLOWED_PORTS as for /proxy): fetch=
+ *   then takes a URL with any port and leaves the port to it. Without it
+ *   (Cloudflare), or with another value, fetch= takes only the default
+ *   port of each scheme. Never set it on Cloudflare (wrangler.toml or the
+ *   dashboard, which keep_vars keeps): its network checks no ports.
  *
  * SITE_URL, VIEWER_URL or DEPLOY_URL set to a URL that is not usable counts
  * as unset, and the console says so once per isolate. An entry of
@@ -49,16 +64,24 @@
  * request.
  *
  * Private addresses: fetch= reads the URLs that a page names, and the check
- * below (sanitizeUrl) refuses only local names and ports. The runtime's
- * network must refuse loopback, private, link-local and other internal
- * addresses, as Cloudflare's does and workerd's default network
- * (allow = ["public"]) does. Never run it where the network allows them,
- * such as wrangler dev (Miniflare allows private addresses). The
- * self-hosted image runs it behind src/main/server/selfhost/egress.mjs
- * (ports and local names, on every redirect too) and the network of
- * network.capnp there (test/selfhost-network), which also refuse a SITE_URL
- * on an internal address or port: the image must reach its own site another
- * way (see the Limits of network.capnp).
+ * below (sanitizeUrl) refuses local names, ports (only without
+ * OUTBOUND_CHECKS_PORTS) and addresses that are not public, by the host of
+ * the URL in any spelling (readHosts, isInternalAddress). The runtime's
+ * network must still refuse loopback, private, link-local and other
+ * internal addresses, which names and redirects lead to, as Cloudflare's
+ * does and workerd's default network (allow = ["public"]) does. Never run it where the network allows them, such as wrangler dev
+ * (Miniflare allows private addresses). The self-hosted image runs it
+ * behind src/main/server/selfhost/egress.mjs (ports and local names, on
+ * every redirect too) and the network of network.capnp there
+ * (test/selfhost-network), which also refuse a SITE_URL on an internal
+ * address or port: the image must reach its own site another way (see the
+ * Limits of network.capnp). Its egress serves the files of its own site
+ * from its static files, so a URL that starts with SITE_URL or FILES_URL
+ * skips the address check (sanitizeUrl). A file whose request the network refuses
+ * (its address, or a redirect's) or fails (a certificate that the runtime
+ * does not trust, a connection that breaks) is left out, as a URL that
+ * sanitizeUrl refuses: the script answers with the other files, and
+ * nothing of the error reaches it (readCachedUrls).
  *
  * TODO
  * 
@@ -92,6 +115,15 @@ const STRING_SLICE = 64 * 1024;
 // At most this many different URLs of fetch= are read per request (the
 // editor's HTML embeds name one), the first ones
 const MAX_FETCH_URLS = 10;
+// At most this many entries of fetch= are looked at per request, the first
+// ones, refused and repeated ones too; the entries after them are left out
+// without a check or a request (the viewer reads them itself). A URL that
+// sanitizeUrl refuses costs no request and does not count towards
+// MAX_FETCH_URLS, but its check (readHosts) costs up to 1 ms in Node and
+// 2 ms in workerd for a crafted host of READ_HOST_MAX characters, so a
+// query of such URLs costs at most this many checks (security review,
+// December 2026)
+const MAX_FETCH_ENTRIES = 2 * MAX_FETCH_URLS;
 // One deadline for all the files of fetch= in a request, as the budget of the
 // Java EmbedServlet2 (Utils.HTTP_TOTAL_BUDGET): the answers of their servers,
 // their redirects and their bodies. A file that is not read by then is left
@@ -272,7 +304,7 @@ async function handleRequest(request, event)
     {
         let config = getConfig();
 
-        if (config.site == null)
+        if (config.files == null)
         {
             return new Response(null,
                 {
@@ -347,9 +379,10 @@ async function handleRequest(request, event)
 let configWarned = {};
 
 /**
- * The variables (see the header): {site, viewer, servletHosts, deployUrl,
- * prefixes, lastModified}, null or an empty list when unset. A URL that is
- * not usable counts as unset, with one console line per isolate.
+ * The variables (see the header): {site, files (FILES_URL, else the site),
+ * viewer, servletHosts, deployUrl, prefixes, lastModified}, null or an empty
+ * list when unset. A URL that is not usable counts as unset, with one
+ * console line per isolate.
  */
 function getConfig()
 {
@@ -390,15 +423,33 @@ function getConfig()
         }
     };
 
-    let site = text((typeof SITE_URL !== 'undefined') ? SITE_URL : null);
-    let siteUrl = (site != null) ? httpUrl(site, false) : null;
-    // The site and its path, without the trailing /
-    site = (siteUrl != null) ? (siteUrl.origin + siteUrl.pathname).replace(/\/+$/, '') : null;
+    // The origin and path of an http or https URL without user, password,
+    // query and fragment, without the trailing /, else null
+    let siteOf = function(value)
+    {
+        let url = (value != null) ? httpUrl(value, false) : null;
 
-    if (site == null)
+        return (url != null) ? (url.origin + url.pathname).replace(/\/+$/, '') : null;
+    };
+    let siteText = text((typeof SITE_URL !== 'undefined') ? SITE_URL : null);
+    let site = siteOf(siteText);
+    let filesText = text((typeof FILES_URL !== 'undefined') ? FILES_URL : null);
+    let files = siteOf(filesText);
+
+    if (filesText != null && files == null)
+    {
+        warn('FILES_URL', 'is not an http or https URL without user, password, query and fragment; ' +
+            'reading the files from SITE_URL');
+    }
+
+    files = (files != null) ? files : site;
+
+    // Unset is no mistake where FILES_URL is set (the self-hosted image
+    // without DRAWIO_BASE_URL)
+    if (site == null && (siteText != null || files == null))
     {
         warn('SITE_URL', 'is not set to an http or https URL without user, password, query and fragment; ' +
-            'every request answers 500');
+            ((files == null) ? 'every request answers 500' : '/i/ answers 500'));
     }
 
     let viewer = text((typeof VIEWER_URL !== 'undefined') ? VIEWER_URL : null);
@@ -409,7 +460,8 @@ function getConfig()
 
         if (viewerUrl == null)
         {
-            warn('VIEWER_URL', 'is not an http or https URL without user and password; using SITE_URL/js/viewer-static.min.js');
+            warn('VIEWER_URL', 'is not an http or https URL without user and password; using SITE_URL/js/viewer-static.min.js ' +
+                '(without SITE_URL the viewer next to the loader)');
         }
 
         viewer = (viewerUrl != null) ? viewerUrl.href : null;
@@ -437,6 +489,8 @@ function getConfig()
 
     return {
         site: site,
+        files: files,
+        // null: next to the viewer loader (createEmbedJavaScript)
         viewer: (viewer != null) ? viewer : ((site != null) ? site + '/js/viewer-static.min.js' : null),
         servletHosts: list((typeof SERVLET_EMBED_HOSTS !== 'undefined') ? SERVLET_EMBED_HOSTS : null)
             .map(function(host) { return host.toLowerCase(); }),
@@ -455,7 +509,10 @@ function getConfig()
         {
             return prefix.path.length > 0;
         }),
-        lastModified: text((typeof EMBEDJS_LAST_MODIFIED !== 'undefined') ? EMBEDJS_LAST_MODIFIED : null)
+        lastModified: text((typeof EMBEDJS_LAST_MODIFIED !== 'undefined') ? EMBEDJS_LAST_MODIFIED : null),
+        // 1 (trimmed, as text() reads every variable): any other value keeps
+        // the check of the ports here
+        outboundChecksPorts: text((typeof OUTBOUND_CHECKS_PORTS !== 'undefined') ? OUTBOUND_CHECKS_PORTS : null) == '1'
     };
 }
 
@@ -474,8 +531,10 @@ async function writeEmbedResponse(params, event, config)
 {
     // The files of fetch= first, before the build slot: a server that
     // answers slowly or never must not hold up every build with stencils. A
-    // request without s= (the editor's HTML embeds) never waits
-    let setCachedUrls = await readCachedUrls(params.getAll('fetch'));
+    // request without s= (the editor's HTML embeds) never waits. Only with
+    // SITE_URL: a server without it (FILES_URL alone) relays no URL
+    let setCachedUrls = await readCachedUrls((config.site != null) ? params.getAll('fetch') : null,
+        config.outboundChecksPorts, [config.site, config.files]);
     let sparam = params.get('s');
     let build = async function()
     {
@@ -510,7 +569,7 @@ async function createEmbedJavaScript(sparam, setCachedUrls, config)
 {
     let stencils = await collectStencils(sparam, function(file, xmlContent)
     {
-        return readFile(config.site + file, xmlContent);
+        return readFile(config.files + file, xmlContent);
     }, false, 0);
     let result = stencils.result, js = stencils.js;
 
@@ -518,19 +577,64 @@ async function createEmbedJavaScript(sparam, setCachedUrls, config)
     return {incomplete: stencils.incomplete, text: 'window.onDrawioViewerLoad = function() {' + setCachedUrls
             + 'mxStencilRegistry.parseStencilSets(' + result
             + ');' + js + 'GraphViewer.processElements(); };'
-            + 'var t = document.getElementsByTagName(\'script\');'
+            + ((config.viewer == null) ? OWN_VIEWER_LOADER :
+            'var t = document.getElementsByTagName(\'script\');'
             + 'if (t != null && t.length > 0) {'
             + 'var script = document.createElement(\'script\');'
             + 'script.type = \'text/javascript\';script.src = '
             + jsString(config.viewer) + ';'
-            + 't[0].parentNode.appendChild(script);}'};
+            + 't[0].parentNode.appendChild(script);}')};
 }
 
 /**
- * The files of fetch= for the viewer loader, as statements that put them in
- * GraphViewer.cachedUrls
+ * Adds the viewer next to the viewer loader (no VIEWER_URL and no SITE_URL):
+ * js/viewer-static.min.js in the folder of the address that the page loaded
+ * the loader from (the context path included), as the src attribute of
+ * document.currentScript names it while the loader runs. Not the host of
+ * the request, which a client sends as it likes.
+ *
+ * Fails closed, adding no viewer:
+ * - where the current script is no script element: a page that renders
+ *   <img name="currentScript"> (DOM clobbering, as webpack's
+ *   CVE-2024-43788) would choose the viewer's address;
+ * - where there is no current script (the loader's text inline in the
+ *   page, or loaded as a module): a path relative to the page would follow
+ *   its <base href>;
+ * - where the src attribute is no absolute http or https URL (new URL
+ *   without a base throws for any other, and parses an absolute one as the
+ *   fetch of the loader did). The script's src property resolves a
+ *   relative attribute against the <base href> of the moment, which a page
+ *   that renders user HTML may get after the tag (a deferred or async
+ *   script). Tolerance: a page that names the loader with a relative or
+ *   protocol-relative src gets no viewer, and needs DRAWIO_BASE_URL or
+ *   DRAWIO_VIEWER_URL.
+ * Without a viewer it says so in the page's console (nothing goes to the
+ * server).
  */
-async function readCachedUrls(urls)
+const OWN_VIEWER_LOADER = '(function(c){var a=false;try{if(typeof HTMLScriptElement!=\'undefined\'&&' +
+    'c instanceof HTMLScriptElement){var u=new URL(String(c.getAttribute(\'src\')));' +
+    'if(u.protocol==\'http:\'||u.protocol==\'https:\'){var t=document.getElementsByTagName(\'script\');' +
+    'if(t!=null&&t.length>0){var e=document.createElement(\'script\');e.type=\'text/javascript\';' +
+    'e.src=new URL(\'js/viewer-static.min.js\',u).href;t[0].parentNode.appendChild(e);a=true;}}}}catch(x){}' +
+    'if(!a&&typeof console!=\'undefined\'&&console.warn){console.warn(\'draw.io: embed2.js adds no viewer: ' +
+    'load it with an absolute http or https src, or set DRAWIO_BASE_URL or DRAWIO_VIEWER_URL on its server\');}' +
+    '})(document.currentScript);';
+
+/**
+ * The files of fetch= for the viewer loader, as statements that put them in
+ * GraphViewer.cachedUrls. The viewer reads a URL that is left out itself.
+ * Left out: a URL that sanitizeUrl refuses (with anyPort, one with a port
+ * is not refused for it: the outbound checks the ports), an error answer,
+ * and a request that fails (the network refuses the address of the URL or
+ * of a redirect, the runtime does not trust the certificate, the connection
+ * breaks); the URLs after it are read. Left out with the URLs after it: a
+ * file over the rest of MAX_SIZE, and the files not read by FETCH_DEADLINE.
+ * Every URL that is requested counts towards MAX_FETCH_URLS, one that fails
+ * too, and the bytes of a body that breaks count towards MAX_SIZE. Only the
+ * first MAX_FETCH_ENTRIES entries of urls are looked at. sites: the URLs of
+ * the server's own site (sanitizeUrl).
+ */
+async function readCachedUrls(urls, anyPort, sites)
 {
     let setCachedUrls = '';
 
@@ -540,14 +644,15 @@ async function readCachedUrls(urls)
         let sizeLimit = MAX_SIZE;
         let signal = null;
 
-        for (let i = 0; i < urls.length && completed.size < MAX_FETCH_URLS; i++)
+        for (let i = 0; i < urls.length && i < MAX_FETCH_ENTRIES && completed.size < MAX_FETCH_URLS; i++)
         {
             // Checks if URL already fetched to avoid duplicates
-            if (!completed.has(urls[i]) && sanitizeUrl(urls[i]))
+            if (!completed.has(urls[i]) && sanitizeUrl(urls[i], anyPort, sites))
             {
                 completed.add(urls[i]);
                 signal = signal || AbortSignal.timeout(FETCH_DEADLINE);
                 let response = null, bytes = null;
+                let received = {size: 0};
 
                 try
                 {
@@ -570,18 +675,27 @@ async function readCachedUrls(urls)
                         break;
                     }
 
-                    bytes = await readBytes(response, sizeLimit);
+                    bytes = await readBytes(response, sizeLimit, received);
                 }
                 catch (e)
                 {
                     // Past the deadline: this file and the ones after it are
-                    // left out; any other error ends the request as before
+                    // left out
                     if (signal.aborted)
                     {
                         break;
                     }
 
-                    throw e;
+                    // Any other error fails this file alone (D9 (b); until
+                    // December 2026 it failed the whole script with 400, and
+                    // no diagram of the page showed). Neither the script nor
+                    // the log gets anything of the error: its message may
+                    // name an internal address. The bytes of a body that
+                    // broke count towards MAX_SIZE as if they had been read,
+                    // else ten bodies that break just under it read ten
+                    // times MAX_SIZE
+                    sizeLimit -= received.size;
+                    continue;
                 }
 
                 let literal = (bytes != null) ? stringLiteral(bytes, sizeLimit) : null;
@@ -617,8 +731,11 @@ function cancelBody(response)
  * The bytes of the body of response, or null once more than limit bytes
  * have arrived (the rest is not read). They go into one buffer: a string per
  * chunk cost up to 32 bytes per byte when a server sends tiny chunks.
+ * received.size, if received is given, is the number of bytes kept so far,
+ * also when the body breaks and this throws. The body is cancelled whenever
+ * this does not read it to the end.
  */
-async function readBytes(response, limit)
+async function readBytes(response, limit, received)
 {
     let buffer = new Uint8Array(0);
     let size = 0;
@@ -627,34 +744,53 @@ async function readBytes(response, limit)
     {
         let reader = response.body.getReader();
 
-        for (;;)
+        try
         {
-            let chunk = await reader.read();
-
-            if (chunk.done)
+            for (;;)
             {
-                break;
+                let chunk = await reader.read();
+
+                if (chunk.done)
+                {
+                    break;
+                }
+
+                let bytes = chunk.value;
+
+                if (size + bytes.byteLength > limit)
+                {
+                    reader.cancel().catch(function() {});
+
+                    return null;
+                }
+                else if (size + bytes.byteLength > buffer.byteLength)
+                {
+                    // Doubles, at most up to the limit
+                    let grown = new Uint8Array(Math.min(limit, Math.max(buffer.byteLength * 2,
+                        size + bytes.byteLength, 64 * 1024)));
+                    grown.set(buffer.subarray(0, size));
+                    buffer = grown;
+                }
+
+                buffer.set(bytes, size);
+                size += bytes.byteLength;
+
+                if (received != null)
+                {
+                    received.size = size;
+                }
             }
+        }
+        catch (e)
+        {
+            // An error of the reading, not of the stream (a chunk that is no
+            // bytes, a buffer that cannot grow), leaves the body open: the
+            // caller goes on with the next URL, so the connection would be
+            // held until the deadline. Cancelling an errored stream does
+            // nothing
+            reader.cancel().catch(function() {});
 
-            let bytes = chunk.value;
-
-            if (size + bytes.byteLength > limit)
-            {
-                reader.cancel().catch(function() {});
-
-                return null;
-            }
-            else if (size + bytes.byteLength > buffer.byteLength)
-            {
-                // Doubles, at most up to the limit
-                let grown = new Uint8Array(Math.min(limit, Math.max(buffer.byteLength * 2,
-                    size + bytes.byteLength, 64 * 1024)));
-                grown.set(buffer.subarray(0, size));
-                buffer = grown;
-            }
-
-            buffer.set(bytes, size);
-            size += bytes.byteLength;
+            throw e;
         }
     }
 
@@ -888,7 +1024,7 @@ async function servedDeploy(config)
 
     if (config.deployUrl == null)
     {
-        return {base: config.site, lastModified: null, init: null};
+        return {base: config.files, lastModified: null, init: null};
     }
     else if (servedDeployCache != null && servedDeployCache.expires > now)
     {
@@ -897,7 +1033,7 @@ async function servedDeploy(config)
 
     try
     {
-        let response = await fetch(config.site + '/version.json');
+        let response = await fetch(config.files + '/version.json');
 
         if (response.ok)
         {
@@ -923,7 +1059,7 @@ async function servedDeploy(config)
         // Falls through to the site's files
     }
 
-    return {base: config.site, lastModified: null, init: null};
+    return {base: config.files, lastModified: null, init: null};
 }
 
 /**
@@ -1153,7 +1289,11 @@ async function readFile(url, xmlContent, init)
  */
 function imgurRedirect(request, url, config)
 {
-    if (request.method != 'GET' && request.method != 'HEAD')
+    if (config.site == null)
+    {
+        return new Response(null, {status: 500, statusText: 'Internal Server Error'});
+    }
+    else if (request.method != 'GET' && request.method != 'HEAD')
     {
         return new Response(null, {status: 405, headers: {'Allow': 'GET, HEAD'}});
     }
@@ -1167,7 +1307,29 @@ function imgurRedirect(request, url, config)
         '&edit=' + encodeURIComponent(config.site + '/?url=' + picture)}});
 }
 
-function sanitizeUrl(url)
+/**
+ * Whether fetch= may request url: http or https, no port but the scheme's
+ * default one unless anyPort (OUTBOUND_CHECKS_PORTS: the outbound checks
+ * the ports), and a host (readHosts, in any spelling) that is no local name
+ * (.internal, .local, .arpa or one that contains localhost, as for the
+ * Java proxy) and no address that is not public (isInternalAddress, also
+ * 10.0.0.0/8: fetch= reaches public addresses only). Until December 2026
+ * the names were checked in the hostname of the URL class, which at the
+ * compatibility date of 2022-07-12 keeps dots at the end and IPv4 numbers
+ * as written, and the addresses were the network's alone. Names and
+ * redirects that lead to internal addresses still are (see the header).
+ *
+ * A URL of the server's own site, one that starts with an entry of sites
+ * (SITE_URL and FILES_URL as getConfig gives them: lower case, no default
+ * port, no trailing /) and a /, skips the address check, as before December
+ * 2026: the self-hosted image may run on a LAN or loopback address, and its
+ * egress serves such a URL from its static files (sitePath of egress.mjs),
+ * never over the network, which refuses one whose path leaves the site's
+ * (/drawio/../x). Its authority is the site's for every parser, as the text
+ * before that / is the site's origin and path. Tolerance: a URL of the site
+ * written otherwise (upper case, :80) is checked as any other.
+ */
+function sanitizeUrl(url, anyPort, sites)
 {
     if (url != null)
     {
@@ -1175,16 +1337,23 @@ function sanitizeUrl(url)
         {
             let parsedUrl = new URL(url);
             let protocol = parsedUrl.protocol;
-            let host = parsedUrl.host.toLowerCase();
-            
-            // Internal addresses: the runtime's network refuses them (see the
-            // header)
+            let hosts = readHosts(url);
+            let own = sites != null && sites.some(function(site)
+            {
+                return site != null && url.startsWith(site + '/');
+            });
+
             return (protocol == 'http:' || protocol == 'https:')
-                    && parsedUrl.port == ''
-                    && !host.endsWith('.internal')
-                    && !host.endsWith('.local')
-                    && host.indexOf('localhost') < 0
-                    && !host.endsWith('.arpa');
+                    && (anyPort || parsedUrl.port == '')
+                    && hosts.length > 0
+                    && hosts.every(function(host)
+                    {
+                        return !host.endsWith('.internal')
+                            && !host.endsWith('.local')
+                            && host.indexOf('localhost') < 0
+                            && !host.endsWith('.arpa')
+                            && (own || !isInternalAddress(host, false));
+                    });
         }
         catch (e)
         {
@@ -1196,3 +1365,469 @@ function sanitizeUrl(url)
         return false;
     }
 }
+
+// ---- readHosts: the same text in workers/proxy/proxy.js, workers/embed2/embed2.js and
+// selfhost/egress.mjs (host-check-copies of test/proxy-worker) ----
+/**
+ * The most characters of a host as written that readHosts reads (a DNS name
+ * has at most 253): NFKC takes time quadratic in a run of combining marks,
+ * about 3 s for 60,000 of them and 4 ms for 1024.
+ */
+const READ_HOST_MAX = 1024;
+
+/**
+ * A host once it is decoded and in lower case: IPv6 in brackets, or a name
+ * without a delimiter (: / ? # @ [ ] \) and without %. IPv6 is groups of at
+ * most four digits and, at the end, an IPv4 address whose parts have at most
+ * three: macOS reads more of them, the URL standard and Linux do not.
+ * Tolerance: what it takes in brackets but parseIPv6 does not (1:2:3, two ::)
+ * is an address for neither.
+ */
+const HOST_FORM = /^(\[([0-9a-f]{0,4}:){2,8}([0-9a-f]{0,4}|[0-9]{1,3}(\.[0-9]{1,3}){3})\]|[^:\/?#@[\]\\%]*)$/;
+
+/**
+ * Returns the hosts of the http or https URL url as a check compares them,
+ * else an empty array (another scheme, no host, a host of more than
+ * READ_HOST_MAX characters, which is refused unread, or one that is no host:
+ * see below). It reads the host as
+ * the URL standard does and, where that differs, as workerd's legacy parser
+ * and its fetch do (compatibility dates before 2022-10-31, such as the
+ * proxy's and embed2's 2022-07-12): the standard ends the host at a \, the
+ * legacy parser at the next / only, so for
+ * http://example.com\@metadata.google.internal/ it gives both hosts. Not the
+ * hostname of the URL class, which at those dates keeps 0x7f.1 as it is and
+ * gives [ for every IPv6 address. A host of two or more : without brackets
+ * (fd00:ec2::254), which the URL standard refuses, gives the part before
+ * the first : and the whole in brackets: workerd's legacy fetch sends such a
+ * URL as it is, and its network reads one IPv6 address.
+ *
+ * A host whose port, brackets or other delimiter is escaped or full-width
+ * (169.254.169.254%3A80, %5B::1%5D, %253A), or with brackets around anything
+ * but IPv6, gives no hosts at all (HOST_FORM): a check would compare it as a
+ * name. fetch loads none of the escaped ones at any date, but at the legacy
+ * dates the URL class reads 169.254.169.254:80 in the first, and fetch sends
+ * http://[169.254.169.254]/ to that address.
+ *
+ * Each host is percent-decoded (where that fails, kept as it is), in NFKC
+ * (full-width letters and digits as ASCII), without the characters that
+ * IDNA ignores (soft hyphen, zero width space, variation selectors), with
+ * the ideographic full stops as dots, in lower case and without dots at its
+ * end. Tolerance: that is UTS 46 (IDNA) only as far as it maps a host to
+ * ASCII; the legacy fetch loads no host beyond ASCII at all. User
+ * info, port, path, query and fragment are left out; an IPv6 address keeps
+ * its brackets (isInternalAddress reads the forms of an address). Tabs and
+ * newlines are removed anywhere and C0 controls and spaces at both ends, as
+ * by the URL standard.
+ *
+ * Linear in the length of url (no lookup tables, no backtracking; NFKC on
+ * at most READ_HOST_MAX characters): it runs on every request.
+ */
+function readHosts(url)
+{
+    let hosts = [];
+    let text = String(url).replace(/[\t\n\r]/g, '');
+    let start = 0;
+    let end = text.length;
+
+    while (start < end && text.charCodeAt(start) <= 0x20)
+    {
+        start++;
+    }
+
+    while (end > start && text.charCodeAt(end - 1) <= 0x20)
+    {
+        end--;
+    }
+
+    let scheme = /^https?:/i.exec(text.substring(start, start + 6));
+
+    if (scheme == null)
+    {
+        return hosts;
+    }
+
+    let rest = text.substring(start + scheme[0].length, end);
+    let slashes = 0;
+
+    while (slashes < rest.length && (rest.charAt(slashes) == '/' || rest.charAt(slashes) == '\\'))
+    {
+        slashes++;
+    }
+
+    // The URL standard: after any number of / and \, up to /, \, ? or #;
+    // workerd's legacy parser: after //, up to / ? or #
+    if (!addHost(hosts, rest.substring(slashes), true) ||
+        (rest.substring(0, 2) == '//' && !addHost(hosts, rest.substring(2), false)))
+    {
+        return [];
+    }
+
+    return hosts;
+}
+
+/**
+ * Adds the host of the authority at the start of text to hosts, if it has
+ * one and hosts does not hold it yet. backslash: \ ends the authority.
+ * Returns false for a host of more than READ_HOST_MAX characters and for
+ * what is no host (an escaped delimiter, brackets without IPv6).
+ */
+function addHost(hosts, text, backslash)
+{
+    let end = text.length;
+
+    for (let i = 0; i < text.length; i++)
+    {
+        let c = text.charAt(i);
+
+        if (c == '/' || c == '?' || c == '#' || (backslash && c == '\\'))
+        {
+            end = i;
+            break;
+        }
+    }
+
+    // The host follows the last @ (user info) and ends at the port
+    let host = text.substring(text.lastIndexOf('@', end - 1) + 1, end);
+    let close = host.indexOf(']');
+    let colon = host.indexOf(':');
+    let names = [host];
+
+    if (host.length > READ_HOST_MAX)
+    {
+        return false;
+    }
+    else if (host.charAt(0) == '[' && close > 0)
+    {
+        names = [host.substring(0, close + 1)];
+    }
+    else if (colon >= 0 && host.indexOf(':', colon + 1) > colon)
+    {
+        names = [host.substring(0, colon), '[' + host + ']'];
+    }
+    else if (colon >= 0)
+    {
+        names = [host.substring(0, colon)];
+    }
+
+    for (let n = 0; n < names.length; n++)
+    {
+        let name = names[n];
+
+        try
+        {
+            name = decodeURIComponent(name);
+        }
+        catch (e)
+        {
+            // Kept as it is: its % makes it no host below
+        }
+
+        // The characters that IDNA ignores, before and after NFKC (U+1BCA0 to
+        // U+1BCA3 and U+E0100 to U+E01EF as their surrogate pairs)
+        let ignored = /[\u00AD\u034F\u180B-\u180F\u200B\u2060-\u2064\uFE00-\uFE0F\uFEFF]|\uD82F[\uDCA0-\uDCA3]|\uDB40[\uDD00-\uDDEF]/g;
+        name = name.replace(ignored, '').normalize('NFKC').replace(ignored, '').replace(/\u3002/g, '.').toLowerCase();
+
+        // Neither parser loads another host, but for the legacy one's
+        // [127.0.0.1]. Left alone with a \ as written: that is a path for the
+        // URL standard, and the legacy parser loads no such host
+        if (host.indexOf('\\') < 0 && !HOST_FORM.test(name))
+        {
+            return false;
+        }
+
+        let last = name.length;
+
+        while (last > 0 && name.charAt(last - 1) == '.')
+        {
+            last--;
+        }
+
+        name = name.substring(0, last);
+
+        if (name != '' && hosts.indexOf(name) < 0)
+        {
+            hosts.push(name);
+        }
+    }
+
+    return true;
+}
+// ---- end of readHosts ----
+
+// ---- isInternalAddress: the same text in workers/proxy/proxy.js and
+// workers/embed2/embed2.js (host-check-copies of test/proxy-worker) ----
+/**
+ * IPv4 ranges that are not public, as [first address, prefix length]: those
+ * that workerd's network "public" leaves out and those that the network of
+ * the self-hosted image denies besides (selfhost/network.capnp). 10.0.0.0/8
+ * is the second entry (ALLOW_INTERNAL_10_NET).
+ */
+const INTERNAL_IPV4 = [
+    [0x00000000, 8], // 0.0.0.0/8, this network
+    [0x0A000000, 8], // 10.0.0.0/8
+    [0x64400000, 10], // 100.64.0.0/10, shared (CGNAT; Alibaba Cloud's metadata 100.100.100.200)
+    [0x7F000000, 8], // 127.0.0.0/8, loopback
+    [0xA9FE0000, 16], // 169.254.0.0/16, link-local (the metadata 169.254.169.254)
+    [0xAC100000, 12], // 172.16.0.0/12
+    [0xC0000000, 24], // 192.0.0.0/24, special purpose (Oracle Cloud's 192.0.0.192)
+    [0xC0000200, 24], // 192.0.2.0/24, documentation
+    [0xC0586300, 24], // 192.88.99.0/24, 6to4 relays
+    [0xC0A80000, 16], // 192.168.0.0/16
+    [0xC6120000, 15], // 198.18.0.0/15, benchmarking
+    [0xC6336400, 24], // 198.51.100.0/24, documentation
+    [0xCB007100, 24], // 203.0.113.0/24, documentation
+    [0xE0000000, 3] // 224.0.0.0/4 multicast and 240.0.0.0/4 reserved, broadcast
+];
+
+/**
+ * IPv6 ranges that are not public, as [the first groups, prefix length].
+ * The forms that carry an IPv4 address are read in isInternalAddress first.
+ */
+const INTERNAL_IPV6 = [
+    [[0x0000], 8], // ::/8, reserved: loopback, unspecified, NAT64 for local use (64:ff9b:1::/48)
+    [[0x0100, 0, 0, 0], 63], // 100::/63, discard
+    [[0x2001, 0x0000], 32], // 2001::/32, Teredo
+    [[0x2001, 0x0002, 0x0000], 48], // 2001:2::/48, benchmarking
+    [[0x2001, 0x0010], 28], // 2001:10::/28, ORCHID
+    [[0x2001, 0x0020], 28], // 2001:20::/28, ORCHIDv2
+    [[0x2001, 0x0db8], 32], // 2001:db8::/32, documentation
+    [[0x3fff, 0x0000], 20], // 3fff::/20, documentation
+    [[0x5f00], 16], // 5f00::/16, SRv6
+    [[0xfc00], 7], // fc00::/7, unique local (AWS's fd00:ec2::254, Google Cloud's fd20:ce::254)
+    [[0xfe80], 10], // fe80::/10, link-local
+    [[0xfec0], 10], // fec0::/10, site-local
+    [[0xff00], 8] // ff00::/8, multicast
+];
+
+/**
+ * Whether host (as readHosts gives it) is an address that is not public:
+ * one of INTERNAL_IPV4, also as a resolver and the URL standard read IPv4
+ * (one to four parts, each decimal, octal with a leading 0 or hex with 0x,
+ * the last part filling the rest: 2130706433, 0x7f.1, 0177.0.0.1, 127.1),
+ * or one of INTERNAL_IPV6 in brackets, also in the forms that carry such an
+ * IPv4 address: IPv4-mapped (::ffff:127.0.0.1), IPv4-compatible
+ * (::127.0.0.1), SIIT (::ffff:0:7f00:1), NAT64 (64:ff9b::/96) and 6to4
+ * (2002::/16). allow10Net: 10.0.0.0/8 is not refused (ALLOW_INTERNAL_10_NET).
+ * A name is no address: false.
+ *
+ * Tolerance: this reads the host, not where it leads. DNS names of internal
+ * addresses (127.0.0.1.nip.io), DNS rebinding, a search domain that
+ * completes a name, the machine's own public addresses and IPv6 forms of a
+ * translator of its own network (a NAT64 prefix other than 64:ff9b::/96)
+ * are the network's to refuse.
+ */
+function isInternalAddress(host, allow10Net)
+{
+    let v4 = null;
+
+    if (host.charAt(0) == '[')
+    {
+        let groups = (host.charAt(host.length - 1) == ']') ? parseIPv6(host.substring(1, host.length - 1)) : null;
+
+        if (groups == null)
+        {
+            return false;
+        }
+
+        let zero4 = groups[0] == 0 && groups[1] == 0 && groups[2] == 0 && groups[3] == 0;
+
+        // IPv4-compatible ::/96, IPv4-mapped ::ffff:0:0/96, SIIT
+        // ::ffff:0:0:0/96 and NAT64 64:ff9b::/96 end with the IPv4 address,
+        // 6to4 2002::/16 has it after its first group
+        if ((zero4 && ((groups[4] == 0 && (groups[5] == 0 || groups[5] == 0xffff)) || (groups[4] == 0xffff && groups[5] == 0))) ||
+            (groups[0] == 0x64 && groups[1] == 0xff9b && groups[2] == 0 && groups[3] == 0 && groups[4] == 0 && groups[5] == 0))
+        {
+            v4 = groups[6] * 0x10000 + groups[7];
+        }
+        else if (groups[0] == 0x2002)
+        {
+            v4 = groups[1] * 0x10000 + groups[2];
+        }
+        else
+        {
+            for (let i = 0; i < INTERNAL_IPV6.length; i++)
+            {
+                if (inPrefix(groups, INTERNAL_IPV6[i][0], INTERNAL_IPV6[i][1], 16))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+    else
+    {
+        v4 = parseIPv4(host);
+
+        if (v4 == null)
+        {
+            return false;
+        }
+    }
+
+    for (let i = 0; i < INTERNAL_IPV4.length; i++)
+    {
+        if ((i != 1 || !allow10Net) && inPrefix([v4], [INTERNAL_IPV4[i][0]], INTERNAL_IPV4[i][1], 32))
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/**
+ * Whether the first bits of the numbers in parts (each of size bits) are
+ * those of prefix
+ */
+function inPrefix(parts, prefix, bits, size)
+{
+    for (let i = 0; bits > 0; i++, bits -= size)
+    {
+        let shift = Math.max(size - bits, 0);
+
+        if (Math.floor(parts[i] / Math.pow(2, shift)) != Math.floor((prefix[i] || 0) / Math.pow(2, shift)))
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+/**
+ * The IPv4 address that host is as a number, or null: one to four parts
+ * separated by dots, each decimal, octal (a leading 0) or hex (0x, also
+ * with no digits), the last one the rest of the 32 bits, as the URL
+ * standard and inet_aton read it
+ */
+function parseIPv4(host)
+{
+    let parts = host.split('.', 5);
+
+    if (parts.length > 4)
+    {
+        return null;
+    }
+
+    let address = 0;
+
+    for (let i = 0; i < parts.length; i++)
+    {
+        let part = parts[i];
+        let radix = 10;
+
+        if (part.length > 1 && part.charAt(0) == '0' && part.charAt(1) == 'x')
+        {
+            part = part.substring(2);
+            radix = 16;
+        }
+        else if (part.length > 1 && part.charAt(0) == '0')
+        {
+            part = part.substring(1);
+            radix = 8;
+        }
+
+        if ((part == '' && radix == 10) || !((radix == 16) ? /^[0-9a-f]*$/ : ((radix == 8) ? /^[0-7]*$/ : /^[0-9]*$/)).test(part))
+        {
+            return null;
+        }
+
+        let start = 0;
+
+        while (start < part.length && part.charAt(start) == '0')
+        {
+            start++;
+        }
+
+        // 12 digits stay exact in a Number and are past 32 bits in any radix
+        let value = (part.length - start > 12) ? Infinity : ((start == part.length) ? 0 : parseInt(part.substring(start), radix));
+        let last = i == parts.length - 1;
+
+        if (value >= (last ? Math.pow(256, 4 - i) : 256))
+        {
+            return null;
+        }
+
+        address += last ? value : value * Math.pow(256, 3 - i);
+    }
+
+    return address;
+}
+
+/**
+ * The eight 16-bit groups of the IPv6 address text (without brackets), or
+ * null: hex groups of one to four digits, at most one :: and a dotted IPv4
+ * address at the end. A zone (%eth0), which the URL standard refuses, is
+ * left out.
+ */
+function parseIPv6(text)
+{
+    let zone = text.indexOf('%');
+
+    if (zone >= 0)
+    {
+        text = text.substring(0, zone);
+    }
+
+    let halves = text.split('::');
+
+    if (halves.length > 2)
+    {
+        return null;
+    }
+
+    let lists = [];
+
+    for (let h = 0; h < halves.length; h++)
+    {
+        let list = [];
+        let parts = (halves[h] == '') ? [] : halves[h].split(':');
+
+        for (let i = 0; i < parts.length; i++)
+        {
+            let dotted = (h == halves.length - 1 && i == parts.length - 1 && parts[i].indexOf('.') >= 0) ?
+                /^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$/.exec(parts[i]) : null;
+
+            if (dotted != null)
+            {
+                let a = parseInt(dotted[1], 10), b = parseInt(dotted[2], 10), c = parseInt(dotted[3], 10), d = parseInt(dotted[4], 10);
+
+                if (a > 255 || b > 255 || c > 255 || d > 255)
+                {
+                    return null;
+                }
+
+                list.push(a * 256 + b, c * 256 + d);
+            }
+            else if (/^[0-9a-f]{1,4}$/.test(parts[i]))
+            {
+                list.push(parseInt(parts[i], 16));
+            }
+            else
+            {
+                return null;
+            }
+        }
+
+        lists.push(list);
+    }
+
+    let count = lists[0].length + ((lists.length > 1) ? lists[1].length : 0);
+
+    if ((lists.length == 1 && count != 8) || count > 8)
+    {
+        return null;
+    }
+
+    let groups = lists[0].slice();
+
+    while (lists.length > 1 && groups.length < 8 - lists[1].length)
+    {
+        groups.push(0);
+    }
+
+    return (lists.length > 1) ? groups.concat(lists[1]) : groups;
+}
+// ---- end of isInternalAddress ----

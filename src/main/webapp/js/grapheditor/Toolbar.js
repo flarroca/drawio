@@ -101,10 +101,9 @@ Toolbar.prototype.init = function()
 		layoutMenu.setAttribute('title', mxResources.get('layout'));
 	}));
 
+	// Paths Explorer extension
 	if (typeof PathsExplorer === "function") {
 		PathsExplorer.prototype.addToolbarButton(this);
-
-		// Also add action and menu option
 		mxResources.parse('pathsExplorer=Paths Explorer');
 		PathsExplorer.prototype.addAction(this.editorUi);
 		PathsExplorer.prototype.addMenuOption(this.editorUi);
