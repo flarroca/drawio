@@ -10,7 +10,7 @@ Animate your draw.io diagrams to visualize the flow of the graph. Try https://fl
 
  ![Cross Functional](docs/CrossFunctional.svg) ![Lamp doesn't work race](docs/LampDoesntWorkRace.svg)
 
-(reload the page to restart SVG animations)
+(reload the page to restart animations, SVGs exported in dark mode)
 
 ## About
 
