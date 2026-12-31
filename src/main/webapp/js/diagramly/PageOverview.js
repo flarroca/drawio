@@ -35,6 +35,12 @@
  * before the pages after a group that are in none (Kym, 8 December 2026,
  * 16:52: "All pages does not indicate page groups"; updateGroups).
  *
+ * Dragging a page with the mouse, a touch that rests or a pen moves it, with
+ * a line in the accent where it goes, in one step of Undo (Kym, 14 December
+ * 2026, 16:57); a click or a tap still opens the page. The menus of the
+ * overview (More options, the menu of a page) close with it and on a press
+ * in it (Kym, 14 December 2026, 16:51).
+ *
  * The search changes only the tiles that appear or disappear (filterCards
  * in createPageOverview): a keystroke that finds the same pages changes
  * nothing, so no tile is made again and the previews, the scroll position
@@ -427,10 +433,6 @@
 
 			return text;
 		},
-		sentence: function(text)
-		{
-			return text;
-		},
 		startRename: null,
 		getDisabledReason: function(ui)
 		{
@@ -598,11 +600,24 @@
 	EditorUi.pageOverviewCounter = 0;
 
 	/**
+	 * Time in ms that a touch or a pen rests on a page of the overview before
+	 * it drags the page (one that moves first scrolls), as on the cards of
+	 * Fusion (SimpleUi.cardHoldDelay).
+	 */
+	EditorUi.pageOverviewHoldDelay = 400;
+
+	/**
 	 * Creates the page overview in the skin of the current look. Returns
 	 * {div, place, refresh, getCard, rename, focusCard, setView, inPlace,
-	 * destroy}.
+	 * destroy}. With docked the overview is the content of a panel (Pages in
+	 * the right panel of Fusion while Page tabs is off, SimplePages.js): the
+	 * same search, views, menu, cards and drags, without the title and Close
+	 * of the popover (the panel has them), Escape and Tab are the panel's, a
+	 * press outside and another look leave it to its panel, a page that is
+	 * opened keeps it, and its cards scroll with the panel. The caller adds
+	 * div to its panel and calls destroy when the panel shows another host.
 	 */
-	EditorUi.prototype.createPageOverview = function()
+	EditorUi.prototype.createPageOverview = function(docked)
 	{
 		var ui = this;
 		var graph = this.editor.graph;
@@ -612,9 +627,15 @@
 		var view = (this.getPageOverviewView() == 'tiles') ? 'tiles' : 'list';
 		var id = p + 'PageOverview' + (++EditorUi.pageOverviewCounter);
 		var div = document.createElement('div');
-		div.className = p + 'PageOverview';
-		div.setAttribute('role', 'dialog');
-		div.setAttribute('aria-labelledby', id + '-title');
+		div.className = p + 'PageOverview' + ((docked) ? ' ' + p + 'PageOverviewDocked' : '');
+		var destroyed = false;
+		var result = null;
+
+		if (!docked)
+		{
+			div.setAttribute('role', 'dialog');
+			div.setAttribute('aria-labelledby', id + '-title');
+		}
 
 		var head = document.createElement('div');
 		head.className = p + 'PageOverviewHead';
@@ -626,7 +647,12 @@
 		title.setAttribute('role', 'heading');
 		title.setAttribute('aria-level', '2');
 		mxUtils.write(title, mxResources.get(skin.title));
-		head.appendChild(title);
+
+		// The panel of a docked overview names it in its header
+		if (!docked)
+		{
+			head.appendChild(title);
+		}
 
 		var count = document.createElement('div');
 		count.className = p + 'PageOverviewCount';
@@ -655,10 +681,13 @@
 			head.appendChild(options);
 		}
 
-		head.appendChild(skin.createButton('close', mxResources.get('close'), function()
+		if (!docked)
 		{
-			ui.hidePageOverview(true);
-		}, p + 'PageOverviewClose'));
+			head.appendChild(skin.createButton('close', mxResources.get('close'), function()
+			{
+				ui.hidePageOverview(true);
+			}, p + 'PageOverviewClose'));
+		}
 
 		var filter = '';
 
@@ -674,7 +703,15 @@
 		var grid = document.createElement('div');
 		grid.className = p + 'PageOverviewGrid';
 		grid.setAttribute('role', 'list');
-		grid.setAttribute('aria-labelledby', id + '-title');
+
+		if (docked)
+		{
+			grid.setAttribute('aria-label', mxResources.get(skin.title));
+		}
+		else
+		{
+			grid.setAttribute('aria-labelledby', id + '-title');
+		}
 		div.appendChild(grid);
 
 		var empty = document.createElement('div');
@@ -708,11 +745,11 @@
 					enqueue(entries[i].target.smPage);
 				}
 			}
-		}, {root: grid}) : null;
+		}, {root: (docked) ? null : grid}) : null;
 
 		var isOpen = function()
 		{
-			return ui.pageOverview != null && ui.pageOverview.div == div;
+			return (docked) ? !destroyed : ui.pageOverview != null && ui.pageOverview.div == div;
 		};
 
 		var paint = function(page)
@@ -961,6 +998,20 @@
 			}
 		};
 
+		// The menu of the overview that is shown (More options, the menu of
+		// a page), which closes with the overview and on a press in it: the
+		// overview keeps its presses from the gesture handler of the
+		// document, which closes the menus of the app (Kym, 14 December 2026)
+		var popup = null;
+
+		var hidePopup = function()
+		{
+			if (popup != null)
+			{
+				popup.hideMenu();
+			}
+		};
+
 		// Shows a menu at the given element (the keyboard) or the pointer
 		var showPopup = function(funct, elt, evt)
 		{
@@ -978,13 +1029,25 @@
 
 			menu.hideMenu = function()
 			{
+				if (popup == menu)
+				{
+					popup = null;
+				}
+
 				mxPopupMenu.prototype.hideMenu.apply(menu, arguments);
-				ui.resetCurrentMenu();
+
+				// A menu of the app that replaced it stays the current menu
+				if (ui.currentMenu == null || ui.currentMenu == menu)
+				{
+					ui.resetCurrentMenu();
+				}
+
 				menu.destroy();
 			};
 
 			menu.popup(x, y, null, evt);
 			ui.setCurrentMenu(menu, elt);
+			popup = menu;
 
 			// Escape returns to the element (popup resets it), so the next
 			// Escape closes the overview
@@ -1095,7 +1158,7 @@
 
 			mxEvent.addListener(btn, 'click', function(evt)
 			{
-				open(page);
+				open(page, evt);
 				mxEvent.consume(evt);
 			});
 
@@ -1103,7 +1166,7 @@
 			{
 				if (foot.querySelector('input') == null)
 				{
-					open(page);
+					open(page, evt);
 				}
 
 				mxEvent.consume(evt);
@@ -1126,9 +1189,19 @@
 			return card;
 		};
 
-		var open = function(page)
+		var open = function(page, evt)
 		{
-			ui.hidePageOverview();
+			// A docked overview stays with the focus on the card of a page that
+			// the keyboard opened (its click has detail 0), not where a click or
+			// a tap opened it, also if a card had the focus (a press does not
+			// take it, eg. after the squares or the arrow keys)
+			var focus = docked && div.contains(document.activeElement) &&
+				(evt == null || evt.detail === 0);
+
+			if (!docked)
+			{
+				ui.hidePageOverview();
+			}
 
 			if (mxUtils.indexOf(ui.pages, page) >= 0)
 			{
@@ -1137,12 +1210,24 @@
 					ui.selectPage(page);
 				}
 
-				graph.container.focus();
+				// A click gives the focus to the diagram as the popover does, so
+				// its shortcuts work on the page
+				if (!docked || !focus)
+				{
+					graph.container.focus();
+				}
+				else if (isOpen())
+				{
+					result.focusCard(page);
+				}
 			}
 		};
 
 		var rename = function(page)
 		{
+			// A rename during a drag (F2) ends it: the drop moves nothing,
+			// also once the rename is done before the release
+			stopDrag(false, null, true);
 			var card = cards.get(page);
 			var name = (card != null) ? card.querySelector('.' + p + 'PageCardName') : null;
 
@@ -1151,7 +1236,11 @@
 				// The dialog of the look (the overview closes)
 				if (graph.isEnabled())
 				{
-					ui.hidePageOverview();
+					if (!docked)
+					{
+						ui.hidePageOverview();
+					}
+
 					ui.renamePage(page);
 				}
 			}
@@ -1178,7 +1267,7 @@
 						}
 						else
 						{
-							ui.pageOverview.focusCard(page);
+							result.focusCard(page);
 						}
 					}
 				});
@@ -1222,7 +1311,7 @@
 				foot.appendChild(skin.createIcon('plus'));
 			}
 
-			var label = skin.sentence(mxResources.get('insertPage'));
+			var label = mxResources.get('insertPage');
 			var name = document.createElement('span');
 			name.className = p + 'PageCardName';
 			mxUtils.write(name, label);
@@ -1257,9 +1346,9 @@
 					refresh();
 
 					// The overview can be closed by then (cause not known)
-					if (ui.pageOverview != null)
+					if (isOpen())
 					{
-						ui.pageOverview.focusCard(ui.currentPage);
+						result.focusCard(ui.currentPage);
 					}
 				}
 
@@ -1311,7 +1400,9 @@
 				return;
 			}
 
-			var scroll = (builtView == view) ? grid.scrollTop : 0;
+			// The panel scrolls the cards of a docked overview
+			var scroller = (docked) ? getDragScroller() : grid;
+			var scroll = (builtView == view && scroller != null) ? scroller.scrollTop : 0;
 			builtView = view;
 			signature = sig;
 			var hadFocus = div.contains(document.activeElement) &&
@@ -1350,7 +1441,7 @@
 			// The cards made again keep the scroll position of the view
 			if (scroll > 0)
 			{
-				grid.scrollTop = scroll;
+				scroller.scrollTop = scroll;
 			}
 
 			var buttons = getButtons();
@@ -1622,7 +1713,7 @@
 			if (buttons[next] != null)
 			{
 				buttons[next].focus();
-				buttons[next].scrollIntoView({block: 'nearest'});
+				revealButton(buttons[next]);
 			}
 		};
 
@@ -1637,8 +1728,12 @@
 
 			if (evt.key == 'Escape')
 			{
-				ui.hidePageOverview(true);
-				mxEvent.consume(evt);
+				// The panel of a docked overview takes it (its way back)
+				if (!docked)
+				{
+					ui.hidePageOverview(true);
+					mxEvent.consume(evt);
+				}
 			}
 			else if (btn != null && /^(Arrow(Left|Right|Up|Down)|Home|End)$/.test(evt.key))
 			{
@@ -1665,8 +1760,8 @@
 			}
 			else if (evt.key == 'Tab')
 			{
-				// Tab stays in the overview
-				var stops = Dialog.getTabStops(div);
+				// Tab stays in the popover, it leaves a docked overview
+				var stops = (docked) ? [] : Dialog.getTabStops(div);
 
 				if (stops.length > 0)
 				{
@@ -1705,9 +1800,570 @@
 			}
 		});
 
-		// Clicks inside are not gestures of the diagram, presses outside close it
+		// Dragging a page moves it (Kym, 14 December 2026), as the cards of
+		// Fusion move (SimpleUi.addCardDrag): a mouse drags a card after 4 px,
+		// a touch or a pen (which scroll) after it rests for
+		// EditorUi.pageOverviewHoldDelay (one that moves 8 px first
+		// scrolls). While it is dragged the card is PageCardDragging and a
+		// line of 2 in the accent shows the place before or after the card
+		// under the pointer (PageCardDropBefore, PageCardDropAfter: beside
+		// the tiles, above or below the rows of the list), none where the
+		// page already is, and the grid scrolls at its edges. The drop moves the page in one step
+		// of Undo, with page groups into the group of the page that it is
+		// dropped next to (as on the page tabs); the overview stays open with
+		// the focus on the page. Escape or a cancelled pointer drops nothing.
+		// A touch that rests and asks for the menu (the long press of
+		// Android) shows the page menu when it is released in place. Not in
+		// the viewer, in a file that cannot be changed or with one page.
+		var drag = null;
+
+		// The cards of the pages in their order (not Insert Page)
+		var getDragCards = function()
+		{
+			return Array.prototype.filter.call(grid.querySelectorAll('.' + p + 'PageCard'), function(card)
+			{
+				return card.smPage != null && !card.classList.contains(p + 'PageCardAdd');
+			});
+		};
+
+		var clearDropMarks = function()
+		{
+			var marked = grid.querySelectorAll('.' + p + 'PageCardDropBefore, .' + p + 'PageCardDropAfter');
+
+			for (var i = 0; i < marked.length; i++)
+			{
+				marked[i].classList.remove(p + 'PageCardDropBefore', p + 'PageCardDropAfter');
+			}
+		};
+
+		// The card nearest to the pointer and the place before or after it:
+		// by x and y in the tiles, by y in the list. None outside the part of
+		// the cards in view (a release over the diagram drops nothing), and
+		// only cards with a part in view (in the tiles a card scrolled out
+		// can be nearer to a place in an empty row than the cards in view).
+		var getDropPlace = function(x, y)
+		{
+			var bounds = grid.getBoundingClientRect();
+			var clip = (drag != null && drag.scroller != null) ?
+				getScrollerView(drag.scroller) : bounds;
+			var top = Math.max(bounds.top, clip.top);
+			var bottom = Math.min(bounds.bottom, clip.bottom);
+
+			if (x < Math.max(bounds.left, clip.left) || x > Math.min(bounds.right, clip.right) ||
+				y < top || y > bottom)
+			{
+				return null;
+			}
+
+			var list = getDragCards();
+			var tiles = view == 'tiles';
+			var result = null;
+			var dist = Infinity;
+
+			for (var i = 0; i < list.length; i++)
+			{
+				var r = list[i].getBoundingClientRect();
+
+				if ((r.width > 0 || r.height > 0) && r.bottom > top && r.top < bottom)
+				{
+					var dx = Math.max(r.left - x, 0, x - r.right);
+					var dy = Math.max(r.top - y, 0, y - r.bottom);
+					var d = (tiles) ? dx * dx + dy * dy : dy;
+
+					if (d < dist)
+					{
+						result = {card: list[i], after: (tiles) ? x > r.left + r.width / 2 :
+							y > r.top + r.height / 2};
+						dist = d;
+					}
+				}
+			}
+
+			return result;
+		};
+
+		// The move of the dragged page to the given place: its index, the
+		// new index and the group (with page groups the group of the page
+		// next to the place), or null where the page already is. The pages
+		// are those of now (a change of the pages during the drag).
+		var getDropMove = function(page, place)
+		{
+			var target = (place != null) ? place.card.smPage : null;
+			var from = mxUtils.indexOf(ui.pages, page);
+			var to = (target != null) ? mxUtils.indexOf(ui.pages, target) : -1;
+
+			if (from >= 0 && to >= 0)
+			{
+				var slot = to + ((place.after) ? 1 : 0);
+				var index = (from < slot) ? slot - 1 : slot;
+				var group = (ui.isPageGroupsEnabled()) ? target.getGroup() : page.getGroup();
+
+				if (index != from || group != page.getGroup())
+				{
+					return {from: from, to: index, group: group};
+				}
+			}
+
+			return null;
+		};
+
+		var updateDrag = function()
+		{
+			var place = getDropPlace(drag.x, drag.y);
+			clearDropMarks();
+			drag.place = null;
+
+			// The cards are made again after a change of the pages
+			var card = cards.get(drag.page);
+
+			if (card != null)
+			{
+				card.classList.add(p + 'PageCardDragging');
+			}
+
+			if (place != null && getDropMove(drag.page, place) != null)
+			{
+				place.card.classList.add(p + ((place.after) ? 'PageCardDropAfter' : 'PageCardDropBefore'));
+				drag.place = place;
+			}
+		};
+
+		// The part of the scroller in which its cards show: the panel of a
+		// docked overview scrolls them below its sticky header (and above a
+		// sticky foot), which cover them (Codex's review of the branch)
+		var getScrollerView = function(scroller)
+		{
+			var r = scroller.getBoundingClientRect();
+			var result = {left: r.left, top: r.top, right: r.right, bottom: r.bottom};
+
+			if (docked)
+			{
+				for (var node = scroller.firstElementChild; node != null; node = node.nextElementSibling)
+				{
+					if (!node.contains(grid) && window.getComputedStyle(node).position == 'sticky')
+					{
+						var b = node.getBoundingClientRect();
+
+						if (b.height > 0 && b.top <= result.top + 1 && b.bottom > result.top)
+						{
+							result.top = Math.min(b.bottom, result.bottom);
+						}
+						else if (b.height > 0 && b.bottom >= result.bottom - 1 && b.top < result.bottom)
+						{
+							result.bottom = Math.max(b.top, result.top);
+						}
+					}
+				}
+			}
+
+			return result;
+		};
+
+		// The scroller of the cards (the grid, or the overview on phones)
+		var getDragScroller = function()
+		{
+			// The panel of a docked overview scrolls its cards
+			for (var node = grid; node != null && node.nodeType == 1 &&
+				(docked || node != div.parentNode); node = node.parentNode)
+			{
+				var overflow = window.getComputedStyle(node).overflowY;
+
+				if ((overflow == 'auto' || overflow == 'scroll') && node.scrollHeight > node.clientHeight)
+				{
+					return node;
+				}
+			}
+
+			return null;
+		};
+
+		// Scrolls the card of the button into view (the arrow keys, the focus
+		// on a page, a move). The panel of a docked overview shows it below its
+		// sticky header (and above a sticky foot), which cover the edge of the
+		// panel that scrollIntoView goes to (Codex's review of #2423); 4 px to
+		// spare for the ring of the focus, as the padding of the grid
+		var revealButton = function(btn)
+		{
+			btn.scrollIntoView({block: 'nearest'});
+			var scroller = (docked) ? getDragScroller() : null;
+
+			if (scroller != null)
+			{
+				var card = (btn.parentNode != null && btn.parentNode.nodeType == 1) ? btn.parentNode : btn;
+				var view = getScrollerView(scroller);
+				var r = card.getBoundingClientRect();
+				var dy = (r.top < view.top + 4) ? r.top - view.top - 4 : ((r.bottom > view.bottom - 4) ?
+					Math.min(r.bottom - view.bottom + 4, r.top - view.top - 4) : 0);
+
+				if (dy != 0)
+				{
+					scroller.scrollTop += dy;
+				}
+			}
+		};
+
+		// Scrolls while the pointer is within 32 px of the top or the bottom
+		// of the part of the scroller in view, up to 16 px each 30 ms; not for
+		// a touch or a pen that has not moved yet (it rests on a card at the
+		// edge)
+		var autoScrollDrag = function()
+		{
+			if (drag != null && drag.scroller != null && (!drag.rest || drag.moved))
+			{
+				var r = getScrollerView(drag.scroller);
+				var dy = (drag.y < r.top + 32) ? drag.y - r.top - 32 :
+					((drag.y > r.bottom - 32) ? drag.y - r.bottom + 32 : 0);
+
+				if (dy != 0)
+				{
+					var top = drag.scroller.scrollTop;
+					drag.scroller.scrollTop += Math.max(-16, Math.min(16, dy / 2));
+
+					if (drag.scroller.scrollTop != top)
+					{
+						updateDrag();
+					}
+				}
+			}
+		};
+
+		// The click after a drag opens no page: the clicks of the next 100 ms,
+		// or with the button still held (Escape) those up to 100 ms after its
+		// release. A new press ends it (a release that was lost). Clicks of
+		// the keyboard (detail 0) pass.
+		var suppressClick = function(held)
+		{
+			var thread = null;
+
+			var consume = function(evt)
+			{
+				if (evt.detail !== 0)
+				{
+					mxEvent.consume(evt);
+				}
+			};
+
+			var remove = function()
+			{
+				window.clearTimeout(thread);
+				window.removeEventListener('click', consume, true);
+				window.removeEventListener('pointerup', release, true);
+				window.removeEventListener('pointercancel', release, true);
+				window.removeEventListener('pointerdown', remove, true);
+			};
+
+			var release = function()
+			{
+				window.clearTimeout(thread);
+				thread = window.setTimeout(remove, 100);
+			};
+
+			window.addEventListener('click', consume, true);
+
+			if (held)
+			{
+				window.addEventListener('pointerup', release, true);
+				window.addEventListener('pointercancel', release, true);
+				window.addEventListener('pointerdown', remove, true);
+			}
+			else
+			{
+				release();
+			}
+		};
+
+		// A scroll during the drag without a move of the pointer (the wheel)
+		// puts the line at the card that is under the pointer now
+		var scrollDrag = function()
+		{
+			if (drag != null && drag.active)
+			{
+				updateDrag();
+			}
+		};
+
+		var activateDrag = function()
+		{
+			drag.active = true;
+			drag.scroller = getDragScroller();
+			grid.classList.add(p + 'PageOverviewDrag');
+
+			if (drag.scroller != null)
+			{
+				drag.scroller.addEventListener('scroll', scrollDrag);
+			}
+
+			if (window.getSelection != null)
+			{
+				window.getSelection().removeAllRanges();
+			}
+
+			drag.scroll = window.setInterval(autoScrollDrag, 30);
+			updateDrag();
+		};
+
+		var moveDrag = function(evt)
+		{
+			// A mouse that moves without a button: the page did not see the
+			// release (over another window), the drag drops nothing
+			if (evt.pointerId == drag.id && evt.pointerType == 'mouse' && evt.buttons === 0)
+			{
+				stopDrag(false, null, false, true);
+			}
+			else if (evt.pointerId == drag.id)
+			{
+				drag.x = evt.clientX;
+				drag.y = evt.clientY;
+				var d = Math.max(Math.abs(drag.x - drag.x0), Math.abs(drag.y - drag.y0));
+
+				if (d > 8)
+				{
+					drag.moved = true;
+				}
+
+				if (drag.active)
+				{
+					updateDrag();
+				}
+				// A touch or a pen that moves before it rests scrolls
+				else if (drag.rest && d > 8)
+				{
+					stopDrag(false);
+				}
+				else if (!drag.rest && d > 4)
+				{
+					activateDrag();
+				}
+
+				if (drag != null && drag.active)
+				{
+					evt.preventDefault();
+				}
+			}
+		};
+
+		// The place of the drop is the one under the pointer at the release
+		var upDrag = function(evt)
+		{
+			if (evt.pointerId == drag.id)
+			{
+				if (drag.active)
+				{
+					drag.x = evt.clientX;
+					drag.y = evt.clientY;
+					updateDrag();
+				}
+
+				stopDrag(true, evt);
+			}
+		};
+
+		// A press of the pointer of the drag: the page did not see its
+		// release, the drag drops nothing (and the press may start a drag)
+		var downDrag = function(evt)
+		{
+			if (evt.pointerId == drag.id)
+			{
+				stopDrag(false, null, false, true);
+			}
+		};
+
+		var cancelDrag = function(evt)
+		{
+			if (evt.pointerId == drag.id)
+			{
+				stopDrag(false);
+			}
+		};
+
+		// Escape drops nothing and keeps the overview
+		var keyDrag = function(evt)
+		{
+			if (evt.key == 'Escape' && drag.active)
+			{
+				stopDrag(false, null, true);
+				mxEvent.consume(evt);
+			}
+		};
+
+		// Drops the page if drop is true; held is true while the button is
+		// still down (Escape, a rename), lost if the page did not see the
+		// release (no click follows)
+		var stopDrag = function(drop, evt, held, lost)
+		{
+			var d = drag;
+
+			if (d == null)
+			{
+				return;
+			}
+
+			drag = null;
+			window.clearTimeout(d.hold);
+			window.clearInterval(d.scroll);
+
+			if (d.scroller != null)
+			{
+				d.scroller.removeEventListener('scroll', scrollDrag);
+			}
+
+			document.removeEventListener('pointerdown', downDrag, true);
+			document.removeEventListener('pointermove', moveDrag, true);
+			document.removeEventListener('pointerup', upDrag, true);
+			document.removeEventListener('pointercancel', cancelDrag, true);
+			document.removeEventListener('keydown', keyDrag, true);
+			clearDropMarks();
+			grid.classList.remove(p + 'PageOverviewDrag');
+			d.card.classList.remove(p + 'PageCardDragging');
+			var card = cards.get(d.page);
+
+			if (card != null)
+			{
+				card.classList.remove(p + 'PageCardDragging');
+			}
+
+			if (d.active)
+			{
+				if (!lost)
+				{
+					suppressClick(held);
+				}
+
+				// No move where the diagram became read-only or a page is
+				// renamed since the press, nor for a touch that only rested
+				var move = (drop && d.place != null && (!d.rest || d.moved) && graph.isEnabled() &&
+					grid.querySelector('input') == null) ? getDropMove(d.page, d.place) : null;
+
+				if (move != null)
+				{
+					if (ui.isPageGroupsEnabled())
+					{
+						var joins = move.group != d.page.getGroup();
+						ui.movePageToGroup(move.from, move.to, move.group);
+
+						// A page that joins a collapsed group expands it (as
+						// on the page tabs)
+						if (joins && move.group != null && ui.isPageGroupCollapsed(move.group))
+						{
+							ui.setPageGroupCollapsed(move.group, false);
+						}
+					}
+					else
+					{
+						ui.movePage(move.from, move.to);
+					}
+
+					// The cards are new after the move
+					card = cards.get(d.page);
+					var btn = (card != null) ? card.querySelector('.' + p + 'PageCardOpen') : null;
+
+					if (btn != null)
+					{
+						btn.focus();
+						revealButton(btn);
+					}
+				}
+				// The long press asked for the menu of the page
+				else if (drop && d.menu && !d.moved && evt != null && isOpen())
+				{
+					card = cards.get(d.page);
+
+					if (card != null && card.querySelector('.' + p + 'PageCardOpen') != null)
+					{
+						showMenu(d.page, card.querySelector('.' + p + 'PageCardOpen'), evt);
+					}
+				}
+			}
+		};
+
+		// Pointer events, not mxClient.IS_POINTER, which is false on every
+		// Mac, iPhone and iPad (whose browsers have pointer events)
+		if (!lightbox && window.PointerEvent != null)
+		{
+			mxEvent.addListener(grid, 'pointerdown', function(evt)
+			{
+				var source = mxEvent.getSource(evt);
+
+				if (drag == null && !evt.defaultPrevented && evt.isPrimary !== false && evt.button == 0 &&
+					!evt.shiftKey && !evt.ctrlKey && !evt.metaKey && !evt.altKey && graph.isEnabled() &&
+					ui.pages != null && ui.pages.length > 1 && grid.querySelector('input') == null &&
+					source != null && source.closest != null && source.closest('.' + p + 'PageCardMore') == null)
+				{
+					var list = getDragCards();
+
+					for (var i = 0; i < list.length; i++)
+					{
+						if (list[i].contains(source))
+						{
+							drag = {card: list[i], page: list[i].smPage, id: evt.pointerId,
+								rest: evt.pointerType == 'touch' || evt.pointerType == 'pen',
+								x0: evt.clientX, y0: evt.clientY, x: evt.clientX, y: evt.clientY};
+
+							if (drag.rest)
+							{
+								drag.hold = window.setTimeout(function()
+								{
+									if (drag != null && !drag.active)
+									{
+										activateDrag();
+									}
+								}, EditorUi.pageOverviewHoldDelay);
+							}
+
+							document.addEventListener('pointerdown', downDrag, true);
+							document.addEventListener('pointermove', moveDrag, true);
+							document.addEventListener('pointerup', upDrag, true);
+							document.addEventListener('pointercancel', cancelDrag, true);
+							document.addEventListener('keydown', keyDrag, true);
+
+							break;
+						}
+					}
+				}
+			});
+
+			// No native drag of the card or its picture during a press
+			grid.addEventListener('dragstart', function(evt)
+			{
+				if (drag != null)
+				{
+					mxEvent.consume(evt);
+				}
+			}, true);
+
+			// A touch that drags does not scroll
+			grid.addEventListener('touchmove', function(evt)
+			{
+				if (drag != null && drag.active && evt.cancelable)
+				{
+					evt.preventDefault();
+				}
+			}, {passive: false});
+
+			// The long press of a touch shows no menu during the drag: the
+			// menu of the page shows when it is released in place
+			grid.addEventListener('contextmenu', function(evt)
+			{
+				if (drag != null && drag.rest)
+				{
+					drag.menu = true;
+
+					if (!drag.active)
+					{
+						activateDrag();
+					}
+
+					mxEvent.consume(evt);
+				}
+			}, true);
+		}
+
+		// Clicks inside are not gestures of the diagram, presses outside close
+		// it; a press inside closes the menu of the overview (which the
+		// gesture handler of the document does not see)
 		mxEvent.addGestureListeners(div, function(evt)
 		{
+			hidePopup();
 			evt.stopPropagation();
 		});
 
@@ -1725,13 +2381,21 @@
 			}
 		};
 
-		document.addEventListener((mxClient.IS_POINTER) ? 'pointerdown' : 'mousedown', outside, true);
+		// The panel of a docked overview stays
+		if (!docked)
+		{
+			document.addEventListener((mxClient.IS_POINTER) ? 'pointerdown' : 'mousedown', outside, true);
+		}
 
 		var changed = function()
 		{
 			if (ui.pages == null)
 			{
-				ui.hidePageOverview();
+				// The panel of a docked overview closes its host
+				if (!docked)
+				{
+					ui.hidePageOverview();
+				}
 			}
 			else
 			{
@@ -1763,10 +2427,13 @@
 			}
 		};
 
-		// Another look closes the overview
+		// Another look closes the overview (a docked one closes with its host)
 		var themeChanged = function()
 		{
-			ui.hidePageOverview();
+			if (!docked)
+			{
+				ui.hidePageOverview();
+			}
 		};
 
 		// Dark mode makes the thumbnails that were made again in the new mode
@@ -1808,9 +2475,16 @@
 		// anchor where the page bar is hidden and the anchor is shown (the page
 		// button of the footer of Sketch), below the Pages button of the top bar
 		// of Simple without the tabs (simplePagesElt, in the upper half of the
-		// window); a sheet at the bottom where neither is shown (phones)
+		// window) and of Fusion with Page tabs off (smPagesBtn); a sheet at the
+		// bottom where neither is shown (phones)
 		var place = function()
 		{
+			// The panel of a docked overview places it
+			if (docked)
+			{
+				return;
+			}
+
 			var anchor = (ui.pageOverview != null && ui.pageOverview.div == div) ?
 				ui.pageOverview.anchor : null;
 			var bar = (ui.tabContainer != null && ui.tabContainer.offsetParent != null) ?
@@ -1833,7 +2507,8 @@
 
 				div.style.left = left + 'px';
 
-				if (bar == anchor && anchor == ui.simplePagesElt && r.top + r.bottom < c.top + c.bottom)
+				if (bar == anchor && (anchor == ui.simplePagesElt || anchor == ui.smPagesBtn) &&
+					r.top + r.bottom < c.top + c.bottom)
 				{
 					div.style.top = Math.round(r.bottom - c.top + skin.gap) + 'px';
 					div.style.bottom = '';
@@ -1858,8 +2533,8 @@
 		div.classList.toggle(p + 'PageOverviewList', view == 'list');
 		refresh();
 
-		return {div: div, place: place, refresh: refresh, rename: rename,
-			inPlace: skin.startRename != null,
+		result = {div: div, place: place, refresh: refresh, rename: rename,
+			inPlace: skin.startRename != null, docked: docked == true,
 			setView: setView,
 			getView: function()
 			{
@@ -1877,11 +2552,17 @@
 				if (btn != null)
 				{
 					btn.focus();
-					btn.scrollIntoView({block: 'nearest'});
+					revealButton(btn);
 				}
 			},
 			destroy: function()
 			{
+				// A drag drops nothing and the menu of the overview closes
+				// with it
+				destroyed = true;
+				stopDrag(false);
+				hidePopup();
+
 				if (thread != null)
 				{
 					window.clearTimeout(thread);
@@ -1902,7 +2583,8 @@
 
 				if (div.parentNode != null)
 				{
-					if (skin.fadeOut != null)
+					// The panel of a docked overview has its own transition
+					if (skin.fadeOut != null && !docked)
 					{
 						skin.fadeOut(div);
 					}
@@ -1910,5 +2592,7 @@
 					div.parentNode.removeChild(div);
 				}
 			}};
+
+		return result;
 	};
 })();

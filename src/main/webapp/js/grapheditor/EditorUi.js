@@ -94,6 +94,15 @@ EditorUi = function(editor, container, lightbox)
 		var edgeStyleIgnored = false;
 		
 		// Note: Everything that is not in styles is ignored (styles is augmented below)
+		/**
+		 * Returns true while the default style of connectors is pinned by
+		 * setDefaultStyle: style changes do not update it.
+		 */
+		this.isEdgeStyleIgnored = function()
+		{
+			return edgeStyleIgnored;
+		};
+
 		this.setDefaultStyle = function(cell)
 		{
 			try
@@ -438,13 +447,41 @@ EditorUi = function(editor, container, lightbox)
 
 				handler.start = function()
 				{
-					if (ui.inlineToolbar != null)
+					// A vertex handler starts on the press of a handle, which is
+					// a click until the pointer moves (see mouseMove below), so
+					// the toolbar stays for a click on a handle. The edge
+					// handler starts once the pointer left the tolerance.
+					if (ui.inlineToolbar != null && !(this instanceof mxVertexHandler))
 					{
 						ui.inlineToolbar.hide();
 					}
 
 					handlerStart.apply(this, arguments);
 				};
+
+				if (handler instanceof mxVertexHandler)
+				{
+					var handlerMouseMove = handler.mouseMove;
+
+					// Hides the toolbar once the pointer is more than the
+					// tolerance of the graph (4 px, 12 px with touch) away from
+					// the press of a handle: a click with a jitter within it
+					// keeps the toolbar, which a resize, rotation or custom
+					// handle of up to that size passes over until the release
+					handler.mouseMove = function(sender, me)
+					{
+						handlerMouseMove.apply(this, arguments);
+
+						if (ui.inlineToolbar != null && this.index != null &&
+							this.startX != null && this.startY != null &&
+							ui.inlineToolbar.isShowing() &&
+							(Math.abs(me.getGraphX() - this.startX) > this.graph.tolerance ||
+							Math.abs(me.getGraphY() - this.startY) > this.graph.tolerance))
+						{
+							ui.inlineToolbar.hide();
+						}
+					};
+				}
 
 				var handlerMouseUp = handler.mouseUp;
 
@@ -962,6 +999,10 @@ EditorUi = function(editor, container, lightbox)
 			{
 				cells.push(evt.getProperty('terminal'));
 
+				// The copy of the source at the end of the arrow counts for the
+				// recent shapes like an insert
+				ui.addRecentShapesOfCopies([evt.getProperty('terminal')]);
+
 				window.setTimeout(function()
 				{
 					if (ui.hoverIcons != null)
@@ -973,6 +1014,20 @@ EditorUi = function(editor, container, lightbox)
 			
 			ui.pasteNewCellStyles(cells);
 		});
+
+		// The copies of a drag with the clone key count for the recent shapes
+		// like an insert (see collectRecentShapesOfCopies)
+		var graphHandlerMoveCells = graph.graphHandler.moveCells;
+
+		graph.graphHandler.moveCells = function(cells, dx, dy, clone)
+		{
+			var args = arguments;
+
+			return (clone) ? ui.collectRecentShapesOfCopies(mxUtils.bind(this, function()
+			{
+				return graphHandlerMoveCells.apply(this, args);
+			})) : graphHandlerMoveCells.apply(this, arguments);
+		};
 
 		// Shows current edge style and shape in toolbar. The images are computed
 		// lazily as the first update may come before the first styleChanged event
@@ -1841,7 +1896,7 @@ EditorUi.prototype.findCommonProperties = function(cell, properties, addAll, sst
 					{
 						handledKeys[name] = true;
 						state.shape.customProperties.push({name: name,
-							dispName: (name == 'boundedLbl') ? 'Bounded Label' :
+							dispName: (name == 'boundedLbl') ? 'Bounded label' :
 							Editor.getLabelForStylename(name),
 							type: 'bool', defVal: false});
 					}
@@ -1998,7 +2053,8 @@ EditorUi.prototype.createTimeout = function(timeout, fn, error)
 		if (result.clear())
 		{
 			acceptResponse = false;
-			e = (e != null) ? e : {code: App.ERROR_TIMEOUT,
+			// Value of App.ERROR_TIMEOUT, App is not defined in the viewer
+			e = (e != null) ? e : {code: 'timeout',
 				message: mxResources.get('timeout'),
 				retry: mxUtils.bind(this, function()
 				{
@@ -2819,7 +2875,13 @@ EditorUi.prototype.installShapePicker = function()
 			}
 			else
 			{
-				hoverIconsExecute.apply(this, arguments);
+				// The copy of the clone key counts for the recent shapes like an insert
+				var args = arguments;
+
+				ui.collectRecentShapesOfCopies(mxUtils.bind(this, function()
+				{
+					hoverIconsExecute.apply(this, args);
+				}));
 			}
 		};
 
@@ -6777,6 +6839,16 @@ EditorUi.prototype.getImageForEdgeShape = function(style)
 };
 
 /**
+ * Returns the label of the buttons that add the next results of a search of
+ * shapes (the search of the sidebar, the Shape popover of the inline toolbar
+ * and the search of the shape picker). Themes may change its case.
+ */
+EditorUi.prototype.getMoreResultsLabel = function()
+{
+	return mxResources.get('moreResults');
+};
+
+/**
  * Returns the name of the shape of connectors in the given style, the title
  * of its item in the menu Connection of the Format panel (Line, Link,
  * Arrow, ...), for the image of getImageForEdgeShape.
@@ -6842,6 +6914,258 @@ EditorUi.prototype.getImageForEdgeStyle = function(style)
 	}
 
 	return result;
+};
+
+/**
+ * Returns whether the given cells are connectors that are all auto-routed
+ * (libavoidRouting=1 in their styles) with the routing loaded: the selection
+ * of the switch Separate parallel connectors (libavoidLanes) in the popover
+ * Waypoints of the inline toolbar, the Format panel and Properties.
+ */
+EditorUi.prototype.isAutoRoutedEdges = function(cells)
+{
+	var graph = this.editor.graph;
+
+	if (typeof LibavoidRouting === 'undefined' || cells == null || cells.length == 0)
+	{
+		return false;
+	}
+
+	for (var i = 0; i < cells.length; i++)
+	{
+		if (!graph.model.isEdge(cells[i]) || mxUtils.getValue(
+			graph.getCurrentCellStyle(cells[i]), 'libavoidRouting', null) != '1')
+		{
+			return false;
+		}
+	}
+
+	return true;
+};
+
+/**
+ * Returns '1' if all the given connectors are in lanes (libavoidLanes=1, see
+ * LibavoidRouting.edgeSpacingFor), '0' if none is and null for both. As
+ * there, a style without libavoidLanes whose libavoidEdgeSpacing is a
+ * positive number is in lanes: the released 33.0.4 to 33.0.6 turned them on
+ * with the distance alone. Read here, not by edgeSpacingFor, as the
+ * extensions may be of another release for a while after one.
+ */
+EditorUi.prototype.getAutoRouteLanes = function(edges)
+{
+	var graph = this.editor.graph;
+	var result = null;
+
+	for (var i = 0; i < edges.length; i++)
+	{
+		var style = graph.getCurrentCellStyle(edges[i]);
+		var lanes = mxUtils.getValue(style, 'libavoidLanes', null);
+		var spacing = parseFloat(mxUtils.getValue(style, 'libavoidEdgeSpacing', null));
+		var value = (lanes == '1' || (lanes == null && isFinite(spacing) &&
+			spacing > 0)) ? '1' : '0';
+
+		if (i > 0 && value != result)
+		{
+			return null;
+		}
+
+		result = value;
+	}
+
+	return result;
+};
+
+/**
+ * Whether the connectors that this editor auto-routes get libavoidLanes=1
+ * (Separate parallel connectors, addAutoRouteLanes), in every theme (the
+ * driver, 20 December 2026: "bei allen themes neu für den edge style
+ * "auto-route around shapes" den "separate parallel connectors" style
+ * defaultmässig einschalten"): Auto-route of Waypoints in the inline
+ * toolbar, the Format panel and the menu (also the dropdown of the toolbar
+ * of Classic for new connectors, addAutoRouteLanesToCurrentStyle), and in
+ * Fusion its new right-angled connectors and Route around shapes. It only
+ * adds the key to the styles where this editor turns Auto-route on: the
+ * routes depend on the styles alone, never on the theme, so a diagram that
+ * is opened keeps its routes, and a 0 of the user stays.
+ */
+EditorUi.prototype.isAutoRouteLanesDefault = function()
+{
+	return true;
+};
+
+/**
+ * Writes libavoidLanes=1 into the styles of the given connectors whose styles
+ * have no libavoidLanes (a 0 of the user stays) if isAutoRouteLanesDefault, in
+ * the current update of the model. Returns the connectors that it changed.
+ */
+EditorUi.prototype.addAutoRouteLanes = function(edges)
+{
+	var graph = this.editor.graph;
+	var changed = [];
+
+	if (edges != null && this.isAutoRouteLanesDefault())
+	{
+		for (var i = 0; i < edges.length; i++)
+		{
+			if (graph.model.isEdge(edges[i]) && mxUtils.getValue(
+				graph.getCurrentCellStyle(edges[i]), 'libavoidLanes', null) == null)
+			{
+				changed.push(edges[i]);
+			}
+		}
+
+		if (changed.length > 0)
+		{
+			graph.setCellStyles('libavoidLanes', '1', changed);
+		}
+	}
+
+	return changed;
+};
+
+/**
+ * Returns true while the default style of connectors is pinned (Set as
+ * Default Style), so that style changes do not update it. The editor sets
+ * its own in the constructor.
+ */
+EditorUi.prototype.isEdgeStyleIgnored = function()
+{
+	return false;
+};
+
+/**
+ * After Auto-route of the menu Waypoints (force: nothing was selected),
+ * writes libavoidLanes=1 into the style of new connectors (currentEdgeStyle)
+ * if isAutoRouteLanesDefault, the pick updated that style and it auto-routes
+ * them (libavoidRouting=1) without libavoidLanes (a 0 of the user stays).
+ * The pick updates it with nothing selected (the dropdown of the toolbar of
+ * Classic) and, with selected connectors, as the sticky default style
+ * (updateDefaultStyle), never while it is pinned (isEdgeStyleIgnored), as
+ * copyCellStyles in styleChanged. Only the style of connectors gets the key
+ * (copyCellStyles would also write it into currentVertexStyle); the
+ * styleChanged with no keys updates the toolbar, and with force it saves
+ * the style (getPersistedEdgeStyle in diagramly) as the pick does; the
+ * sticky style is not saved. Returns true if it wrote the key.
+ */
+EditorUi.prototype.addAutoRouteLanesToCurrentStyle = function(force)
+{
+	var style = this.editor.graph.currentEdgeStyle;
+
+	if (style != null && (force || this.updateDefaultStyle) && !this.isEdgeStyleIgnored() &&
+		this.isAutoRouteLanesDefault() && style['libavoidRouting'] == '1' &&
+		style['libavoidLanes'] == null)
+	{
+		style['libavoidLanes'] = '1';
+		this.fireEvent(new mxEventObject('styleChanged', 'keys', [],
+			'values', [], 'cells', [], 'force', force));
+
+		return true;
+	}
+
+	return false;
+};
+
+/**
+ * Switches the lanes of the given auto-routed connectors on (libavoidLanes=1)
+ * or off (0) in one step that routes them (styleChanged, which the routing
+ * listens to, see LibavoidRouting.collectRestyled). A connector that leaves
+ * its lane leaves room for the others as a deleted one does
+ * (LibavoidRouting.rerouteRemovedLanes): the connectors in lanes next to it
+ * spread again in the same step, one left of two back onto the line.
+ */
+EditorUi.prototype.setAutoRouteLanes = function(edges, on)
+{
+	var graph = this.editor.graph;
+	var value = (on) ? '1' : '0';
+	var regions = [];
+
+	// The regions are read before the change, while the connectors are still
+	// in their lanes (getLaneRegion is null for a connector without lanes).
+	// Not where the routing finds the lanes left by a style edit itself
+	// (getDepartedLaneRegion, on styleChanged), which would solve them twice.
+	if (!on && typeof LibavoidRouting !== 'undefined' &&
+		typeof LibavoidRouting.getDepartedLaneRegion !== 'function' &&
+		typeof LibavoidRouting.getLaneRegion === 'function' &&
+		typeof LibavoidRouting.rerouteLanesIn === 'function')
+	{
+		for (var i = 0; i < edges.length; i++)
+		{
+			var region = LibavoidRouting.getLaneRegion(graph, edges[i],
+				[graph.model.getTerminal(edges[i], true),
+				graph.model.getTerminal(edges[i], false)]);
+
+			if (region != null)
+			{
+				regions.push(region);
+			}
+		}
+	}
+
+	graph.model.beginUpdate();
+
+	try
+	{
+		graph.setCellStyles('libavoidLanes', value, edges);
+		this.fireEvent(new mxEventObject('styleChanged', 'keys', ['libavoidLanes'],
+			'values', [value], 'cells', edges));
+
+		if (regions.length > 0)
+		{
+			LibavoidRouting.rerouteLanesIn(graph, regions, []);
+		}
+	}
+	finally
+	{
+		graph.model.endUpdate();
+	}
+};
+
+/**
+ * Sets the distance of the lanes of the given connectors (libavoidEdgeSpacing,
+ * null removes it and the default applies) in one step that routes them, the
+ * entry Spacing of Properties. A connector whose lanes the distance alone
+ * turns on (no libavoidLanes, see getAutoRouteLanes: saved by 33.0.4 to
+ * 33.0.6) gets libavoidLanes=1 in the same step, so that it stays in its
+ * lanes without the key or with another distance. A libavoidLanes of the
+ * style stays, also 0. The routing re-routes the connectors whose lanes
+ * change (styleChanged with the keys, LibavoidRouting.isLaneInput).
+ */
+EditorUi.prototype.setAutoRouteLaneSpacing = function(edges, value)
+{
+	var graph = this.editor.graph;
+	var keys = ['libavoidEdgeSpacing'];
+	var values = [value];
+	var legacy = [];
+
+	for (var i = 0; i < edges.length; i++)
+	{
+		if (mxUtils.getValue(graph.getCurrentCellStyle(edges[i]), 'libavoidLanes', null) == null &&
+			this.getAutoRouteLanes([edges[i]]) == '1')
+		{
+			legacy.push(edges[i]);
+		}
+	}
+
+	graph.model.beginUpdate();
+
+	try
+	{
+		graph.setCellStyles('libavoidEdgeSpacing', value, edges);
+
+		if (legacy.length > 0)
+		{
+			graph.setCellStyles('libavoidLanes', '1', legacy);
+			keys.push('libavoidLanes');
+			values.push('1');
+		}
+
+		this.fireEvent(new mxEventObject('styleChanged', 'keys', keys,
+			'values', values, 'cells', edges));
+	}
+	finally
+	{
+		graph.model.endUpdate();
+	}
 };
 
 /**
@@ -8005,17 +8329,80 @@ EditorUi.prototype.initCanvas = function()
 		var pageChanged = false;
 		var lastPage = null;
 
+		// Page padding and scale of the last validation (see below)
+		var lastPadding = null;
+		var lastScale = null;
+
+		// Scroll position of the last scroll event that the browser did not
+		// clamp, with the size of the container, translate and scale
+		var lastScroll = null;
+
+		/**
+		 * Returns the scroll position of the container before the browser
+		 * clamped it to the extent of the canvas. If the container grows while
+		 * it is scrolled to the right or bottom end, the browser clamps the
+		 * scroll position as soon as it lays out the new size, before
+		 * sizeDidChange grows the canvas, so that the diagram point at the top,
+		 * left corner can be scrolled to again. Uses the last scroll event if
+		 * the container grew since, at the same translate and scale, and the
+		 * scroll position is at the end of the canvas (tolerance 1 px for
+		 * fractional scroll positions) and less than in that event.
+		 */
+		graph.getUnclampedScroll = function()
+		{
+			var c = this.container;
+			var result = new mxPoint(c.scrollLeft, c.scrollTop);
+
+			if (lastScroll != null && lastScroll.scale == this.view.scale &&
+				lastScroll.tx == this.view.translate.x &&
+				lastScroll.ty == this.view.translate.y)
+			{
+				if (result.x < lastScroll.x && c.clientWidth > lastScroll.width &&
+					result.x >= c.scrollWidth - c.clientWidth - 1)
+				{
+					result.x = lastScroll.x;
+				}
+
+				if (result.y < lastScroll.y && c.clientHeight > lastScroll.height &&
+					result.y >= c.scrollHeight - c.clientHeight - 1)
+				{
+					result.y = lastScroll.y;
+				}
+			}
+
+			return result;
+		};
+
+		// Keeps the scroll position and size of the container where the
+		// browser clamped the scroll position (see getUnclampedScroll)
+		mxEvent.addListener(graph.container, 'scroll', function()
+		{
+			var c = graph.container;
+			var scroll = graph.getUnclampedScroll();
+			var t = graph.view.translate;
+
+			lastScroll = {x: scroll.x, y: scroll.y,
+				width: (scroll.x != c.scrollLeft) ? lastScroll.width : c.clientWidth,
+				height: (scroll.y != c.scrollTop) ? lastScroll.height : c.clientHeight,
+				tx: t.x, ty: t.y, scale: graph.view.scale};
+		});
+
 		graph.view.validate = function()
 		{
+			var scroll = null;
+
 			if (graph.container != null &&
 				mxUtils.hasScrollbars(graph.container))
 			{
+				var newPage = false;
+
 				// Sets initial state after page changes
 				if (ui.currentPage != null &&
 					lastPage != ui.currentPage)
 				{
 					lastPage = ui.currentPage;
 					pageChanged = true;
+					newPage = true;
 
 					// Sets initial translate based on geometries
 					// to avoid revalidation in sizeDidChange
@@ -8055,6 +8442,25 @@ EditorUi.prototype.initCanvas = function()
 
 				if (this.translate.x != tx || this.translate.y != ty)
 				{
+					// Keeps the diagram point at the top, left corner of the
+					// container, as sizeDidChange below does, if the padding
+					// changed with the size of the container at the same scale.
+					// This is the first validation after a resize that came
+					// before the deferred handlers (ResizeObserver below,
+					// windowResized), eg. a change of a collaborator that is
+					// loaded once a tab is shown again, in which the window was
+					// resized while it was hidden. Zooms set the scroll position
+					// for the new translate themselves, and so does the view of
+					// a new page. Uses the scroll position before the browser
+					// clamped it to the canvas of the smaller container.
+					if (!newPage && lastPadding != null && this.scale == lastScale &&
+						(pad.x != lastPadding.x || pad.y != lastPadding.y))
+					{
+						var unclamped = graph.getUnclampedScroll();
+						scroll = new mxPoint(unclamped.x - this.translate.x * this.scale,
+							unclamped.y - this.translate.y * this.scale);
+					}
+
 					if (!this.modelCoordinates)
 					{
 						this.invalidate();
@@ -8063,9 +8469,22 @@ EditorUi.prototype.initCanvas = function()
 					this.translate.x = tx
 					this.translate.y = ty
 				}
+
+				lastPadding = pad;
+				lastScale = this.scale;
 			}
-			
+
 			graphViewValidate.apply(this, arguments);
+
+			// Updates the size of the container first, so that the browser does
+			// not clamp the scroll position, and adds a change of the translate
+			// in sizeDidChange (eg. if the change added a page on the left)
+			if (scroll != null)
+			{
+				graph.sizeDidChange();
+				graph.container.scrollLeft = Math.round(scroll.x + this.translate.x * this.scale);
+				graph.container.scrollTop = Math.round(scroll.y + this.translate.y * this.scale);
+			}
 		};
 		
 		if (!graph.isViewer())
@@ -8094,22 +8513,30 @@ EditorUi.prototype.initCanvas = function()
 							this.view.x0 = pageLayout.x;
 							this.view.y0 = pageLayout.y;
 
+							// Scroll position before the browser clamped it to the
+							// canvas of a smaller container, and before the canvas
+							// changes with the translate
+							var scroll = (!skipScroll) ? this.getUnclampedScroll() : null;
+
 							// Requires full revalidation
 							this.autoTranslate = true;
 							this.view.setTranslate(tr.x, tr.y);
 							this.autoTranslate = false;
 
 							// Skipped if initial autoTranslate is wrong
-							if (!skipScroll)
+							if (scroll != null)
 							{
-								this.container.scrollLeft += Math.round((tr.x - tx) * this.view.scale);
-								this.container.scrollTop += Math.round((tr.y - ty) * this.view.scale);
+								this.container.scrollLeft = scroll.x + Math.round((tr.x - tx) * this.view.scale);
+								this.container.scrollTop = scroll.y + Math.round((tr.y - ty) * this.view.scale);
 							}
 
 							return;
 						}
 					}
-					
+
+					// The translate is up to date, so a scroll position that the
+					// browser clamped stays as it is (see getUnclampedScroll)
+					lastScroll = null;
 					graphSizeDidChange.apply(this, arguments);
 				}
 				else
@@ -8198,6 +8625,12 @@ EditorUi.prototype.initCanvas = function()
 				{
 					var commit = mxUtils.bind(this, function()
 					{
+						// Destroyed while the zoom was pending, eg. a closed lightbox
+						if (graph.destroyed)
+						{
+							return;
+						}
+
 						if (graph.isFastZoomEnabled())
 						{
 							// Transforms background page
@@ -9165,7 +9598,8 @@ EditorUi.prototype.addBeforeUnloadListener = function()
 	// This must be disabled during save and image export
 	window.onbeforeunload = mxUtils.bind(this, function()
 	{
-		if (!this.editor.isChromelessView())
+		// The handler stays installed after the editor was destroyed
+		if (this.editor != null && !this.editor.isChromelessView())
 		{
 			return this.onBeforeUnload();
 		}
@@ -9561,6 +9995,40 @@ EditorUi.prototype.hideCurrentMenu = function()
 	{
 		this.currentMenu.hideMenu();
 		this.resetCurrentMenu();
+	}
+};
+
+/**
+ * Sets the checkmarks of the toggles in the open menus, also in their
+ * submenus that are not shown, to the state of their actions. Menus build
+ * their checkmarks once and stay open while a shortcut or a window changes
+ * the state (Kym, 12 December 2026: with the + menu open, closing the
+ * freehand tool left Freehand checked).
+ */
+EditorUi.prototype.updateMenuToggles = function()
+{
+	var visit = function(tbody)
+	{
+		for (var row = (tbody != null) ? tbody.firstChild : null; row != null; row = row.nextSibling)
+		{
+			if (typeof row.updateMenuToggle === 'function')
+			{
+				row.updateMenuToggle();
+			}
+
+			// Submenus that are shown are tables of their own in the document
+			if (row.tbody != null && (row.div == null || row.div.parentNode == null))
+			{
+				visit(row.tbody);
+			}
+		}
+	};
+
+	var tables = document.querySelectorAll('table.mxPopupMenu');
+
+	for (var i = 0; i < tables.length; i++)
+	{
+		visit(tables[i].tBodies[0]);
 	}
 };
 
@@ -10760,6 +11228,12 @@ EditorUi.prototype.createUi = function()
 	this.liveRegion = document.createElement('div');
 	this.liveRegion.className = 'geLiveRegion';
 	this.liveRegion.setAttribute('role', 'status');
+
+	// Hidden inline as well as by .geLiveRegion: without that rule (eg. an
+	// older cached grapheditor.css) the region is an item of the .geEditor
+	// grid and each announcement moves the diagram (jgraph/drawio#5904)
+	this.liveRegion.style.cssText = 'position:absolute;width:1px;height:1px;' +
+		'overflow:hidden;clip-path:inset(50%);white-space:nowrap;';
 	this.container.appendChild(this.liveRegion);
 
 	this.menubar = (this.editor.chromeless) ? null : this.menus.createMenubar(this.createDiv('geMenubar'));
@@ -11466,6 +11940,14 @@ EditorUi.prototype.addSplitHandler = function(elt, horizontal, dx, onChange)
 EditorUi.prototype.installPromptLayout = function(dlg, args) { };
 
 /**
+ * Hook for the layout of the given message of the given kind (error for an
+ * ErrorDialog, confirm for a ConfirmDialog, or a kind of a message of the app),
+ * called at the end of its constructor with the arguments of the constructor.
+ * This implementation does nothing.
+ */
+EditorUi.prototype.installMessageLayout = function(dlg, kind, args) { };
+
+/**
  * Shows a dialog for entering a value with the given title and default
  * value. The value is passed to fn as text if asText is true, otherwise as a
  * number.
@@ -11527,8 +12009,10 @@ EditorUi.prototype.showError = function(title, msg, btn, fn, retry, btn2, fn2, b
 	// Auto-height fits the content exactly, which leaves the message area's
 	// overflow:auto a sub-pixel short and shows a spurious scrollbar. Nudge the
 	// dialog slightly taller so the flex message area has breathing room (no-op
-	// when the caller passed an explicit height).
-	if (h == null && this.dialog != null && this.dialog.container != null)
+	// when the caller passed an explicit height or the message has the
+	// layout of its theme, which sizes it, see installMessageLayout).
+	if (h == null && dlg.messageLayout == null && this.dialog != null &&
+		this.dialog.container != null)
 	{
 		this.dialog.container.style.height = (this.dialog.container.offsetHeight + 16) + 'px';
 	}
@@ -12399,6 +12883,229 @@ EditorUi.prototype.hideDialog = function(cancel, isEsc, matchContainer)
 };
 
 /**
+ * Returns true if the copies of a clone or a paste count for the recent
+ * shapes of the sidebar like an insert (see addRecentShapesOfCopies). This
+ * implementation returns false, so the recent shapes of the shape picker stay
+ * as they were; the new look of the theme Fusion overrides it.
+ */
+EditorUi.prototype.isRecentShapesOfCopies = function()
+{
+	return false;
+};
+
+/**
+ * Adds the library shapes of the given copies to the recent shapes of the
+ * sidebar if copies count (see isRecentShapesOfCopies). Like an insert, the
+ * shape of the library is added, never the style of the copy, a shape that is
+ * there already moves to the front instead of a second entry and a copy that
+ * matches no library adds nothing (see Sidebar.addRecentShapes). The shapes
+ * in a copied group count too (see getRecentShapesOfCopies). Only copies that
+ * are still in the model count. Until the maps of the libraries are complete
+ * (Sidebar.isStyleToLibsLoaded, eg. right after the start) the copies that
+ * match no shape yet wait (see holdRecentShapesOfCopies), the others count
+ * at once.
+ */
+EditorUi.prototype.addRecentShapesOfCopies = function(cells)
+{
+	if (this.sidebar != null && cells != null && cells.length > 0 &&
+		this.isRecentShapesOfCopies())
+	{
+		var held = (this.sidebar.isStyleToLibsLoaded()) ? null : [];
+		var vertices = this.getRecentShapesOfCopies(cells, true, held);
+
+		if (vertices.length > 0)
+		{
+			this.sidebar.addRecentShapes(vertices);
+		}
+
+		if (held != null && held.length > 0)
+		{
+			this.holdRecentShapesOfCopies(held);
+		}
+	}
+};
+
+/**
+ * Returns the vertices of the given copies whose library shapes count for the
+ * recent shapes (see addRecentShapesOfCopies), each once and in one pass, so
+ * that a paste of many shapes takes work in proportion to their number: each
+ * copy and, as the copies of the shapes themselves would, the shapes in a
+ * copied group (the group does not count: its style is the same for every
+ * group, and a library with group shapes, eg. SAP, would take it for one of
+ * them) and in a copy that matches no shape of a library (see
+ * Sidebar.getShapeMatches), eg. a container. The parts of a shape of a
+ * library, eg. the rows of a class or the cells of a table, do not count, as
+ * its insert counts the shape alone; nor do shapes that were put into it, eg.
+ * into a pool, as they cannot be told apart from its parts. Edges and their
+ * labels do not count. If inModel is true then the given copies that are no
+ * longer in the model are left out. The optional held array takes the
+ * vertices that match no shape of a library instead of the result, without
+ * the shapes in them, for the maps of the libraries while they are not
+ * complete (see addRecentShapesOfCopies).
+ */
+EditorUi.prototype.getRecentShapesOfCopies = function(cells, inModel, held)
+{
+	var model = this.editor.graph.model;
+	var sb = this.sidebar;
+	var seen = new mxDictionary();
+	var stack = [];
+	var result = [];
+
+	for (var i = cells.length - 1; i >= 0; i--)
+	{
+		if (cells[i] != null && (!inModel || model.contains(cells[i])))
+		{
+			stack.push(cells[i]);
+		}
+	}
+
+	while (stack.length > 0)
+	{
+		var cell = stack.pop();
+
+		if (model.isVertex(cell) && seen.get(cell) == null)
+		{
+			var style = model.getStyle(cell);
+			var group = sb.getShapeName(style) == 'group';
+			var unmatched = !group && sb.getShapeMatches(style) == null;
+			seen.put(cell, true);
+
+			if (unmatched && held != null)
+			{
+				held.push(cell);
+			}
+			else if (!group)
+			{
+				result.push(cell);
+			}
+
+			if (group || (unmatched && held == null))
+			{
+				for (var j = model.getChildCount(cell) - 1; j >= 0; j--)
+				{
+					stack.push(model.getChildAt(cell, j));
+				}
+			}
+		}
+	}
+
+	return result;
+};
+
+/**
+ * Keeps the given copies that match no shape yet for the recent shapes
+ * until the maps of the libraries are complete (see
+ * addPendingRecentShapesOfCopies), as their shapes may be found then: the
+ * styles of the vertices of each copy and of the vertices in it, as they are
+ * now, in cells of their own, so that a later change or removal of the copies
+ * changes nothing. Tolerance: they count when the maps are complete (after
+ * the start a few seconds of idle time), so a shape inserted or copied
+ * meanwhile can end up behind them in the recent shapes.
+ */
+EditorUi.prototype.holdRecentShapesOfCopies = function(cells)
+{
+	var model = this.editor.graph.model;
+
+	if (this.pendingRecentShapesOfCopies == null)
+	{
+		this.pendingRecentShapesOfCopies = [];
+	}
+
+	var copy = function(cell)
+	{
+		var result = new mxCell(null, null, model.getStyle(cell));
+		result.vertex = true;
+
+		for (var i = 0; i < model.getChildCount(cell); i++)
+		{
+			var child = model.getChildAt(cell, i);
+
+			if (model.isVertex(child))
+			{
+				result.insert(copy(child));
+			}
+		}
+
+		return result;
+	};
+
+	for (var i = 0; i < cells.length; i++)
+	{
+		if (cells[i] != null && model.isVertex(cells[i]) && model.contains(cells[i]))
+		{
+			this.pendingRecentShapesOfCopies.push(copy(cells[i]));
+		}
+	}
+};
+
+/**
+ * Adds the library shapes of the copies that waited for the maps of the
+ * libraries (see holdRecentShapesOfCopies) to the recent shapes, in the
+ * order of the copies. Sidebar.endLibMapsRebuild calls it once the maps are
+ * complete.
+ */
+EditorUi.prototype.addPendingRecentShapesOfCopies = function()
+{
+	var pending = this.pendingRecentShapesOfCopies;
+	this.pendingRecentShapesOfCopies = null;
+
+	if (pending != null && this.sidebar != null && this.isRecentShapesOfCopies())
+	{
+		var vertices = this.getRecentShapesOfCopies(pending, false);
+
+		if (vertices.length > 0)
+		{
+			this.sidebar.addRecentShapes(vertices);
+		}
+	}
+};
+
+/**
+ * Runs the given function and adds the library shapes of the cells that it
+ * added to the model (see addRecentShapesOfCopies), eg. for the copies of
+ * Duplicate, of a drag with the clone key or of the arrows. Returns the result
+ * of the function. Nested calls collect in the outermost call.
+ */
+EditorUi.prototype.collectRecentShapesOfCopies = function(funct)
+{
+	if (this.recentShapesOfCopies != null || !this.isRecentShapesOfCopies())
+	{
+		return funct();
+	}
+	else
+	{
+		var model = this.editor.graph.model;
+		var added = [];
+
+		var listener = function(sender, evt)
+		{
+			var change = evt.getProperty('change');
+
+			// An executed child change of a new cell has no previous parent
+			if (change instanceof mxChildChange && change.child != null &&
+				change.previous == null && change.parent != null)
+			{
+				added.push(change.child);
+			}
+		};
+
+		this.recentShapesOfCopies = added;
+		model.addListener(mxEvent.EXECUTE, listener);
+
+		try
+		{
+			return funct();
+		}
+		finally
+		{
+			model.removeListener(listener);
+			this.recentShapesOfCopies = null;
+			this.addRecentShapesOfCopies(added);
+		}
+	}
+};
+
+/**
  * Handles ctrl+enter keystroke to clone cells or, without a selection, to
  * insert a shape with the shape picker in the center of the diagram.
  */
@@ -12443,7 +13150,11 @@ EditorUi.prototype.ctrlEnter = function()
 			        }
 			    }
 
-				graph.setSelectionCells(graph.duplicateCells(newCells, false));
+				// The copies count for the recent shapes like an insert
+				graph.setSelectionCells(this.collectRecentShapesOfCopies(function()
+				{
+					return graph.duplicateCells(newCells, false);
+				}));
 			}
 			catch (e)
 			{
@@ -13749,8 +14460,12 @@ EditorUi.prototype.createKeyHandler = function(editor)
 					{
 						return function()
 						{
-							var cells = graph.connectVertex(graph.getSelectionCell(), directions[evt.keyCode],
-								graph.defaultEdgeLength, evt, true);
+							// The copy counts for the recent shapes like an insert
+							var cells = editorUi.collectRecentShapesOfCopies(function()
+							{
+								return graph.connectVertex(graph.getSelectionCell(), directions[evt.keyCode],
+									graph.defaultEdgeLength, evt, true);
+							});
 			
 							if (cells != null && cells.length > 0)
 							{

@@ -24,6 +24,7 @@
  * what they stored, activate, take the rest from the network (or the
  * previous revision when the network fails, see respondPrecache) and
  * report it once to the host's /log (see readFailures and reportFallback).
+ * A client that is on its way there reports why (see reportFailure).
  * Cache keys resolve against the registration scope, network fetches against
  * the script's own directory: registered as stable/service-worker.js with
  * scope '/', this worker fetches via /stable/ and serves unprefixed.
@@ -34,23 +35,23 @@ self.skipWaiting();
 var MANIFEST = [
   {"url":"js/bootstrap.js","revision":"fd770fc54a30255ebefab5e6b03df662"},
   {"url":"js/main.js","revision":"a8d40469d3d72ab4b11059362f3dd825"},
-  {"url":"js/app.min.js","revision":"4f197a6c1973ac7394258da21ed08430"},
-  {"url":"js/extensions.min.js","revision":"f26b5ca13eb5338c5d3ebb60cd3806b0"},
+  {"url":"js/app.min.js","revision":"9f4eda6a315fa4b02c17ab3f82f2a6da"},
+  {"url":"js/extensions.min.js","revision":"12af32019d35509bd971b25debf518ce"},
   {"url":"js/plantuml/drawio-plantuml.min.js","revision":"bb386e603ccafd785b0b5050db7c2b97"},
   {"url":"js/orgchart.min.js","revision":"26fd8dcc8eda1ab1ef58b47b933dcadb"},
   {"url":"js/stencils.min.js","revision":"fdaeaabe565e9011d27a6175cf1beb01"},
-  {"url":"js/shapes-14-6-5.min.js","revision":"aaca5e50a56f8b8bfe3f7fb0b193a5a9"},
+  {"url":"js/shapes-14-6-5.min.js","revision":"9045e099dc88ba0d99a00c2409768be9"},
   {"url":"js/math-print.js","revision":"6e1ff765ea66d2447c04b269cbefbb97"},
-  {"url":"index.html","revision":"37d99867f01777601ef92aa76c1590aa-32.8.8"},
-  {"url":"open.html","revision":"d71816b3b00e769fc6019fcdd6921662-32.8.8"},
-  {"url":"shortcuts.svg","revision":"35b6a9bde4b24a8b1860a6f3875e8aca"},
+  {"url":"index.html","revision":"37d99867f01777601ef92aa76c1590aa-33.0.9"},
+  {"url":"open.html","revision":"d71816b3b00e769fc6019fcdd6921662-33.0.9"},
+  {"url":"shortcuts.svg","revision":"341c34c9ff34049f53778b161f21aa7a"},
   {"url":"styles/fonts/ArchitectsDaughter-Regular.ttf","revision":"31c2153c0530e32553b31a49b3d70736"},
-  {"url":"styles/grapheditor.css","revision":"ebbb48089241851825da175946aa7309"},
+  {"url":"styles/grapheditor.css","revision":"30d716b1c989b6714e009a5ad5c7e322"},
   {"url":"styles/high-contrast.css","revision":"0c0219b1016c8bd6bbf859cfd53b5058"},
   {"url":"js/onedrive/OneDrive.js","revision":"e863f5e6833892f22492211663e3efe9"},
-  {"url":"js/viewer-static.min.js","revision":"a0a2b0c872caf9365c9c35a7f9d3456f"},
+  {"url":"js/viewer-static.min.js","revision":"facc6acad0b117cb7eb38727200c4250"},
   {"url":"math4/es5/drawio-mathjax.min.js","revision":"a6ac5a84944a345c72b79df99146d038"},
-  {"url":"resources/dia.txt","revision":"53f22694b71b60f20261c6d3b6e5f49d"},
+  {"url":"resources/dia.txt","revision":"232e63b77e38b6f34178a712a70593f2"},
   {"url":"favicon.ico","revision":"b2bf17349e4b50ce4ba311f079f8bf7d"},
   {"url":"images/manifest.json","revision":"840dccdf2df72f46a63fb3b32ab6100e"},
   {"url":"images/logo.png","revision":"e4e0d092abdb1e668b5ec41a7fe0713c"},
@@ -91,64 +92,64 @@ var MANIFEST = [
 // are derived exactly like MANIFEST entries, so entries that move between
 // the two lists keep their cached bytes.
 var LAZY_MANIFEST = [
-  {"url":"resources/dia_am.txt","revision":"1ca5a0530196598729ac326595734d10"},
-  {"url":"resources/dia_ar.txt","revision":"9af177f54966989d271ed1cbbbb5dfe6"},
-  {"url":"resources/dia_bg.txt","revision":"435be85ad2b04e5e04c7eb8f5e353bf2"},
-  {"url":"resources/dia_bn.txt","revision":"5d34efa2fbc5fd2cba52395b3f76d155"},
-  {"url":"resources/dia_bs.txt","revision":"39eaf2ab7fc21ec225bbb5a15eade7c1"},
-  {"url":"resources/dia_ca.txt","revision":"10eb6dd6a190524798c448ab9072b25e"},
-  {"url":"resources/dia_cs.txt","revision":"432b4d8a533daf7f8ef8259ccbd8e2cc"},
-  {"url":"resources/dia_da.txt","revision":"29830c20cc69352fe419453529123cd2"},
-  {"url":"resources/dia_de.txt","revision":"cb70dfbf15e3e3a116ac645eb5de1b4c"},
-  {"url":"resources/dia_el.txt","revision":"fc08a449f5fbe6f7cdb675be26a7bc38"},
-  {"url":"resources/dia_eo.txt","revision":"da63449010f7b2a932885efaa53f87a0"},
-  {"url":"resources/dia_es.txt","revision":"9cbf1b49b57f336a00e7c6b733faab55"},
-  {"url":"resources/dia_et.txt","revision":"5347d1d82da68229a6c48da5a343bb15"},
-  {"url":"resources/dia_eu.txt","revision":"6efb7a235fa208b73901d641517c6391"},
-  {"url":"resources/dia_fa.txt","revision":"b3c156dbeca546b332c7aa650fee3112"},
-  {"url":"resources/dia_fi.txt","revision":"03fed24da8e3f4b91fc05994121efdfe"},
-  {"url":"resources/dia_fil.txt","revision":"22913f62b87eb97d8316ac923cc1595f"},
-  {"url":"resources/dia_fr.txt","revision":"684dc8d29aef441a976b227e99cb2fe3"},
-  {"url":"resources/dia_gl.txt","revision":"3d5cd085956163e9e561a4db64c48329"},
-  {"url":"resources/dia_gu.txt","revision":"625867d6e2e5a4e7cd6d43786599a197"},
-  {"url":"resources/dia_he.txt","revision":"94b8f413ab52066335d6a0f0a5217b76"},
-  {"url":"resources/dia_hi.txt","revision":"4e0f32bad555a11164d80a5507f32e8a"},
-  {"url":"resources/dia_hr.txt","revision":"1e1410fc58bf28fc760684f1e3db1936"},
-  {"url":"resources/dia_hu.txt","revision":"cc97d366a18682653c27de4a0f58404b"},
-  {"url":"resources/dia_i18n.txt","revision":"61e48d89abd25c01323fb42dcf938955"},
-  {"url":"resources/dia_id.txt","revision":"108b309064793e87bca7d319ac0fe296"},
-  {"url":"resources/dia_it.txt","revision":"c24bc31b3156d27c51fdeff751a8b857"},
-  {"url":"resources/dia_ja.txt","revision":"aeaa396401a5c5e1928cc4b8f073593a"},
-  {"url":"resources/dia_kl.txt","revision":"a7665cf4e7c9f79aef28bdee7444f411"},
-  {"url":"resources/dia_kn.txt","revision":"a55a8e0e4898a12981ff96c83b8ae4a5"},
-  {"url":"resources/dia_ko.txt","revision":"121d2c2bc180c2a56185ae2857096a2a"},
-  {"url":"resources/dia_lt.txt","revision":"425afcb1089ab85744497c009d519310"},
-  {"url":"resources/dia_lv.txt","revision":"58ee1bf3df0131275b6228c42374c88c"},
-  {"url":"resources/dia_ml.txt","revision":"b61a5e1577cba453473d674976f64d26"},
-  {"url":"resources/dia_mr.txt","revision":"593c29d62916429b9f3a5fde5d033d62"},
-  {"url":"resources/dia_ms.txt","revision":"9e4f8352578a75cd3423b994ca5035ad"},
-  {"url":"resources/dia_my.txt","revision":"4d59a6c3f2902e2e62cf78249de822a0"},
-  {"url":"resources/dia_nl.txt","revision":"cb3a13c0768a8750bdd54270b2a890c3"},
-  {"url":"resources/dia_no.txt","revision":"a2e253da6b91af7b07fb625a438138df"},
-  {"url":"resources/dia_pl.txt","revision":"0e026f54d06ce8026bbad6eaf18e52fc"},
-  {"url":"resources/dia_pt.txt","revision":"163bbb8f7f443dcecd5dbd98707b3a48"},
-  {"url":"resources/dia_pt-br.txt","revision":"a7c6b543ef479acd4b036acc6b256fe7"},
-  {"url":"resources/dia_ro.txt","revision":"89c537074562dd63f1070d14a3e15af5"},
-  {"url":"resources/dia_ru.txt","revision":"80b287c3a652aa204124c804bf21c493"},
-  {"url":"resources/dia_si.txt","revision":"499f5b4a06ac09bed165faef831e5aaf"},
-  {"url":"resources/dia_sk.txt","revision":"3a0fa6ddadbe12e8d684cfbbbf0f1a53"},
-  {"url":"resources/dia_sl.txt","revision":"3711f5515afbaba293320a59a2c387b1"},
-  {"url":"resources/dia_sr.txt","revision":"66a21757a228ff01f4d08529c3f1b4c0"},
-  {"url":"resources/dia_sv.txt","revision":"93d9a91b31373548639065c823398b7c"},
-  {"url":"resources/dia_sw.txt","revision":"a5441386014974e6d71b3414fbe79e28"},
-  {"url":"resources/dia_ta.txt","revision":"586df1e527b47efdb62ae85f2a99ce07"},
-  {"url":"resources/dia_te.txt","revision":"f2534934d394eda1011aad6b31fdc522"},
-  {"url":"resources/dia_th.txt","revision":"20385f6c9e3cec369052409a18583de8"},
-  {"url":"resources/dia_tr.txt","revision":"761f6da4c3fe4cc2a14268a221728410"},
-  {"url":"resources/dia_uk.txt","revision":"eea5bdbc3c5129739e13dc9912050259"},
-  {"url":"resources/dia_vi.txt","revision":"d2525972663bf08953d906cff91de805"},
-  {"url":"resources/dia_zh.txt","revision":"30065ffa381c7a9304f02813278c4ec7"},
-  {"url":"resources/dia_zh-tw.txt","revision":"14afae528c98acbd9532464cecdd6a01"}
+  {"url":"resources/dia_am.txt","revision":"92fe785910d364257b988e36146095fa"},
+  {"url":"resources/dia_ar.txt","revision":"38a78c19c7626e90b4f4848716e71934"},
+  {"url":"resources/dia_bg.txt","revision":"eaabc9ac1728b9cddf79aaa494824d78"},
+  {"url":"resources/dia_bn.txt","revision":"25c51f88d09964dad0602137a83e750e"},
+  {"url":"resources/dia_bs.txt","revision":"b6762aa4b67e9d0f8775feb219666fc7"},
+  {"url":"resources/dia_ca.txt","revision":"06d866107dc20f50ab4dd3cc66d0b798"},
+  {"url":"resources/dia_cs.txt","revision":"be6f1002842835232c91b2ef6229f310"},
+  {"url":"resources/dia_da.txt","revision":"b04f0cc982b06c2f572764e216572ecd"},
+  {"url":"resources/dia_de.txt","revision":"9d716ae7eb0ac15f4148aa56ab3d8be3"},
+  {"url":"resources/dia_el.txt","revision":"f21b6b9f4bc56149a244ab676d37fae2"},
+  {"url":"resources/dia_eo.txt","revision":"a0857b6fdbc90fa377dcebe59ac1cc85"},
+  {"url":"resources/dia_es.txt","revision":"35e1ccbb0ebe0ddfbf284477171c9109"},
+  {"url":"resources/dia_et.txt","revision":"963e78449f538aa2dbf2f168c7f2201f"},
+  {"url":"resources/dia_eu.txt","revision":"507f831a737bd2f3519b2ab910a938a6"},
+  {"url":"resources/dia_fa.txt","revision":"28f9d2daeccff45eb38e26d1f0bf625f"},
+  {"url":"resources/dia_fi.txt","revision":"1d56ab875c6beb4a545243961d678842"},
+  {"url":"resources/dia_fil.txt","revision":"b0c0555aa698e56150dadfb000eb33a8"},
+  {"url":"resources/dia_fr.txt","revision":"109d6b1aa8743c1d6b29e3b7f99ea86a"},
+  {"url":"resources/dia_gl.txt","revision":"0d745b22e8cb86009f9227c0dc857ce7"},
+  {"url":"resources/dia_gu.txt","revision":"f880fde15ddef7227901d149c5e90c9b"},
+  {"url":"resources/dia_he.txt","revision":"3f3920fe56e357999b8f581258a36905"},
+  {"url":"resources/dia_hi.txt","revision":"19a4987c6695a91d12bc27aab8aa1dec"},
+  {"url":"resources/dia_hr.txt","revision":"32ea4ecd6c4202ce003e9e1c4650ea09"},
+  {"url":"resources/dia_hu.txt","revision":"0c2fbce255244634af45df46878b68e5"},
+  {"url":"resources/dia_i18n.txt","revision":"a7579334ed9ddac2706778ac2cfd6160"},
+  {"url":"resources/dia_id.txt","revision":"f1789caa3397b8f0eaeb446e30a89378"},
+  {"url":"resources/dia_it.txt","revision":"c77263ed6419410b8910b45c52ad485f"},
+  {"url":"resources/dia_ja.txt","revision":"69fa817e5a5060e5306ffa97b61f7900"},
+  {"url":"resources/dia_kl.txt","revision":"d126e67b850f70a6ed8f34a14bf98d27"},
+  {"url":"resources/dia_kn.txt","revision":"f7966a2f7a792967df42b3e402712ac9"},
+  {"url":"resources/dia_ko.txt","revision":"fa8b49fffeaf9b5140ffd401ccdc362d"},
+  {"url":"resources/dia_lt.txt","revision":"d574b91496cd007ff2a048ee81b44bc8"},
+  {"url":"resources/dia_lv.txt","revision":"85754707ab250f76b01ee50c7348fee1"},
+  {"url":"resources/dia_ml.txt","revision":"64431dbe1ddc1a558c47a1b207e93d52"},
+  {"url":"resources/dia_mr.txt","revision":"f678876d4e8c0c0f62c9fb4369dc9510"},
+  {"url":"resources/dia_ms.txt","revision":"d960163685751cd45b12e98976643476"},
+  {"url":"resources/dia_my.txt","revision":"eb233e689f7218a01d77cd1d06b561ad"},
+  {"url":"resources/dia_nl.txt","revision":"4a004a5ad0a50bf27eb77490a2774293"},
+  {"url":"resources/dia_no.txt","revision":"f356ef3cfe3352c683feab3c826c77ff"},
+  {"url":"resources/dia_pl.txt","revision":"4184d13999f7713199a254f3c070152b"},
+  {"url":"resources/dia_pt.txt","revision":"f9a4fc97ccdd7e7db32fcf86f9abbd5b"},
+  {"url":"resources/dia_pt-br.txt","revision":"db2900bbdc05abc5d40c92aed64fbf27"},
+  {"url":"resources/dia_ro.txt","revision":"ce355f75c48e46757f80d77ccee9e09f"},
+  {"url":"resources/dia_ru.txt","revision":"882d446549bb4ad16e6174569bc71f0f"},
+  {"url":"resources/dia_si.txt","revision":"a7a45fd2c59538e55ec8b4508ed2d860"},
+  {"url":"resources/dia_sk.txt","revision":"7e20bbb3a02caf86a762a83034b4f8e5"},
+  {"url":"resources/dia_sl.txt","revision":"d74253b7b020b7fbdb2a4c7cac850be6"},
+  {"url":"resources/dia_sr.txt","revision":"c42f61826970e7ec260b6dd83032910f"},
+  {"url":"resources/dia_sv.txt","revision":"90b64613758c3c6b05fad20189c8bc1b"},
+  {"url":"resources/dia_sw.txt","revision":"de93a07f1cbdbc07ea3698bbfe51df32"},
+  {"url":"resources/dia_ta.txt","revision":"6af70eac59227043b59ea8ee40fbcf0f"},
+  {"url":"resources/dia_te.txt","revision":"bcfe73b69813995f8c35b94904e89de6"},
+  {"url":"resources/dia_th.txt","revision":"c2c44d948ad3e3a0112d18b83e36889a"},
+  {"url":"resources/dia_tr.txt","revision":"0ae9fb262f3d56a5d01d5bb3abe02709"},
+  {"url":"resources/dia_uk.txt","revision":"0297101649d386839dd91ea7e399e189"},
+  {"url":"resources/dia_vi.txt","revision":"7d2187dcf650bc5244d51bac87efe4bd"},
+  {"url":"resources/dia_zh.txt","revision":"fa38da5cc013ab83f005fdda31da68c6"},
+  {"url":"resources/dia_zh-tw.txt","revision":"97308f12829951fd35e42cf4f271973a"}
 ];
 
 // Precached URL served when a lazy entry is requested offline before it was
@@ -254,6 +255,7 @@ var DEV_MANIFEST = [
   "js/diagramly/SpringHandle.js",
   "js/diagramly/SpringMove.js",
   "js/diagramly/StartScreen.js",
+  "js/diagramly/StorageBrowser.js",
   "js/diagramly/StorageFile.js",
   "js/diagramly/StorageLibrary.js",
   "js/diagramly/TemplateBrowser.js",
@@ -398,7 +400,7 @@ var FETCH_BASE = new URL('./', self.location.href).href;
 var PREFIXED = FETCH_BASE !== SCOPE_BASE;
 
 // The release this worker was built for.
-var VERSION = "32.8.8";
+var VERSION = "33.0.9";
 
 // Installs that keep failing on a client (a file its network blocks or
 // rewrites, a full storage quota) kept it on an old release for months
@@ -419,8 +421,22 @@ var FALLBACK_ATTEMPTS = 3;
 var STATE_CACHE = ['drawio', 'sw-state', self.registration.scope].join('-');
 var FAILURES_KEY = new URL('__install-failures', SCOPE_BASE).href;
 
+// A failed install is reported from this age and attempt on: a deploy, a
+// dropped connection or a closed tab fails a few installs in a row, too.
+var REPORT_DAYS = 1;
+var REPORT_ATTEMPTS = 3;
+
+// Share of the failed installs that are reported where the storage takes no
+// record: the attempts of such a client stay at 1 (or at 2, if the storage
+// filled up after the first record), so it never falls back, and it cannot
+// remember that it reported, but tries again on every page load.
+var UNRECORDED_RATE = 0.1;
+
+// Longest time in ms that a report delays the end of a failed install.
+var REPORT_TIMEOUT = 10000;
+
 // The record of the installs that did not complete since the last one that
-// did ({first, attempts, reported}), or null.
+// did ({first, attempts, reported, failureReported}), or null.
 function readFailures()
 {
   return caches.open(STATE_CACHE).then(function(cache)
@@ -439,17 +455,42 @@ function readFailures()
   });
 }
 
-// Stores the given record, or deletes it for null. Never rejects.
+// Stores the given record, or deletes it for null. Resolves with false if
+// the storage fails. Never rejects.
 function writeFailures(record)
 {
   return caches.open(STATE_CACHE).then(function(cache)
   {
     return (record != null) ? cache.put(FAILURES_KEY,
       new Response(JSON.stringify(record))) : cache.delete(FAILURES_KEY);
-  }).then(null, function()
+  }).then(function()
   {
-    return null;
+    return true;
+  }, function()
+  {
+    return false;
   });
+}
+
+// The name and the message of the given error for a report, without URLs:
+// Safari names the target of a redirect, eg. the login page of a proxy.
+function errorText(e)
+{
+  return String((e != null) ? ((e.name || 'Error') + ': ' +
+    (e.message || '')) : 'unknown').replace(/[a-z]+:[/][/][^ ]*/gi,
+    'URL').substring(0, 100);
+}
+
+// Sends the given message to the log of the page's host. Never rejects.
+function sendReport(msg)
+{
+  var url = new URL('log', SCOPE_BASE);
+  url.searchParams.set('severity', 'WARNING');
+  url.searchParams.set('v', VERSION);
+  url.searchParams.set('msg', msg);
+
+  return fetch(url.href, {cache: 'no-store', credentials: 'omit'}).then(
+    null, function() { return null; });
 }
 
 // What the network answers for the given precached URL without the
@@ -502,19 +543,108 @@ function reportFallback(record, failed, total)
       Math.floor((Date.now() - record.first) / 86400000) + ' days: ' +
       failed.slice(0, 3).map(function(f)
       {
-        var e = f.error;
-
-        return f.url + ' ' + String((e != null) ? ((e.name || 'Error') +
-          ': ' + (e.message || '')) : 'unknown').substring(0, 100);
+        return f.url + ' ' + errorText(f.error);
       }).join(', ') + ' (' + failed[0].url + ': ' + detail + ')';
 
-    var url = new URL('log', SCOPE_BASE);
-    url.searchParams.set('severity', 'WARNING');
-    url.searchParams.set('v', VERSION);
-    url.searchParams.set('msg', msg);
-
-    return fetch(url.href, {cache: 'no-store', credentials: 'omit'});
+    return sendReport(msg);
   }).then(null, function()
+  {
+    return null;
+  });
+}
+
+// The used and the available storage of the origin in MB, to two digits, as
+// the exact values could tell one device from another.
+function storageText()
+{
+  function megabytes(value)
+  {
+    return Number(Math.round(value / 1048576).toPrecision(2));
+  }
+
+  return Promise.resolve().then(function()
+  {
+    return self.navigator.storage.estimate();
+  }).then(function(estimate)
+  {
+    return 'storage ' + megabytes(estimate.usage) + ' of ' +
+      megabytes(estimate.quota) + ' MB';
+  }).then(null, function()
+  {
+    return 'storage unknown';
+  });
+}
+
+// The release that the client is stuck on: the first 8 hex digits of the
+// revision (MD5) of the oldest app.min.js in the cache. Failed installs add
+// newer ones behind it (in WebKit maybe before it, see newestIndex). As a
+// decimal number, as the log groups messages that differ in digits only.
+function cachedAppText()
+{
+  return caches.open(CACHE_NAME).then(function(cache)
+  {
+    return cache.keys();
+  }).then(function(keys)
+  {
+    var revision = keys.map(function(r)
+    {
+      var u = new URL(r.url);
+
+      return u.pathname.endsWith('/js/app.min.js') ?
+        u.searchParams.get('__WB_REVISION__') : null;
+    }).filter(function(r) { return r != null; })[0];
+
+    return 'app ' + ((revision != null) ?
+      parseInt(revision.substring(0, 8), 16) : 'none');
+  }).then(null, function()
+  {
+    return 'app unknown';
+  });
+}
+
+// Reports why the installs of a client fail, once per record, before (or
+// without ever) reaching the fallback: failed has the entries as for
+// reportFallback, and is empty if the cache itself failed with err. Only a
+// file path, the name and message of an error, counts, the storage in MB,
+// the revision of the cached app.min.js and what the network answers for
+// the file (diagnose) are sent. The record is marked before the report is
+// sent, so a lost report is not repeated. Never rejects, and resolves after
+// REPORT_TIMEOUT at the latest.
+function reportFailure(record, stored, failed, total, err)
+{
+  if (record.reported || record.failureReported || (stored &&
+    (record.attempts < REPORT_ATTEMPTS ||
+    Date.now() - record.first < REPORT_DAYS * 86400000)))
+  {
+    return Promise.resolve();
+  }
+
+  record.failureReported = true;
+
+  var timeout = new Promise(function(resolve)
+  {
+    setTimeout(resolve, REPORT_TIMEOUT);
+  });
+
+  return Promise.race([timeout, writeFailures(record).then(function(kept)
+  {
+    if (!kept && Math.random() >= UNRECORDED_RATE)
+    {
+      return null;
+    }
+
+    return Promise.all([storageText(), cachedAppText(), (failed.length > 0) ?
+      diagnose(failed[0].url) : null]).then(function(texts)
+    {
+      return sendReport('sw-install-failed: ' + ((failed.length > 0) ?
+        failed[0].url : 'cache') + ' ' + errorText(err) + ', ' +
+        failed.length + ' of ' + total + ' entries, ' + record.attempts +
+        ' attempts in ' + Math.floor((Date.now() - record.first) /
+        86400000) + ' days, record ' + (kept ? 'kept' : 'not kept') + ', ' +
+        texts[0] + ', ' + texts[1] +
+        ((texts[2] != null) ? ' (' + texts[2] + ')' : ''));
+    });
+  })]).then(null, function()
   {
     return null;
   });
@@ -826,6 +956,8 @@ self.addEventListener('install', function(event)
 {
   var now = Date.now();
   var record = null;
+  var stored = false;
+  var failed = [];
 
   // Counted before the install runs, so an install that is stopped, or that
   // fails because the storage is full, counts as failed too
@@ -835,8 +967,10 @@ self.addEventListener('install', function(event)
     record.attempts++;
 
     return writeFailures(record);
-  }).then(function()
+  }).then(function(result)
   {
+    stored = result;
+
     return caches.open(CACHE_NAME);
   }).then(function(cache)
   {
@@ -877,8 +1011,6 @@ self.addEventListener('install', function(event)
 
       // Every entry runs to the end, so the entries that are stored stay for
       // the next attempt and a fallback has all it could get
-      var failed = [];
-
       return Promise.all(MANIFEST.map(function(entry)
       {
         var key = swCacheKey(entry);
@@ -937,6 +1069,14 @@ self.addEventListener('install', function(event)
         // the next releases install the same way until one is complete.
         return reportFallback(record, failed, MANIFEST.length);
       });
+    });
+  }).then(null, function(err)
+  {
+    // The report never changes how the install ends
+    return reportFailure(record, stored, failed, MANIFEST.length,
+      err).then(function()
+    {
+      throw err;
     });
   }));
 });

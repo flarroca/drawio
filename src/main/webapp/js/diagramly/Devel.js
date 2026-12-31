@@ -359,6 +359,7 @@ mxscript(drawDevUrl + 'js/diagramly/LayoutCode.js');
 mxscript(drawDevUrl + 'js/diagramly/CodeExamples.js');
 mxscript(drawDevUrl + 'js/diagramly/ShortcutsSheet.js');
 mxscript(drawDevUrl + 'js/diagramly/DraftLayout.js');
+mxscript(drawDevUrl + 'js/diagramly/StorageBrowser.js');
 mxscript(drawDevUrl + 'js/diagramly/TextOutlineLayout.js');
 mxscript(drawDevUrl + 'js/diagramly/LibraryLayout.js');
 mxscript(drawDevUrl + 'js/diagramly/SettingsLayouts.js');
@@ -483,5 +484,5 @@ if (urlParams['orgChartDev'] == '1')
 // Miro Import
 mxscript(drawDevUrl + 'js/diagramly/miro/MiroImporter.js');
 
-// Paths Explorer Import
+// Paths Explorer extension
 mxscript(drawDevUrl + 'js/diagramly/PathsExplorer.js');

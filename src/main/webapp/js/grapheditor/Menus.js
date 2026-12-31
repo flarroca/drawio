@@ -77,10 +77,17 @@ Menus.prototype.init = function()
 			if (typeof LibavoidRouting !== 'undefined')
 			{
 				Format.processMenuIcon(this.edgeStyleChange(menu, '', [mxConstants.STYLE_EDGE, mxConstants.STYLE_CURVED, mxConstants.STYLE_NOEDGESTYLE, 'libavoidRouting'],
-					['orthogonalEdgeStyle', null, null, '1'], null, parent, true, Format.libavoidImage.src, function(graph, edges)
+					['orthogonalEdgeStyle', null, null, '1'], null, parent, true, Format.libavoidImage.src, mxUtils.bind(this, function(graph, edges)
 					{
+						// In lanes (Separate parallel connectors, every theme) in the
+						// same step, the new connectors too where the pick set their
+						// style (nothing selected: the dropdown of the toolbar of
+						// Classic, or the sticky default style)
+						this.editorUi.addAutoRouteLanes(edges);
+						this.editorUi.addAutoRouteLanesToCurrentStyle(edges.length == 0);
+
 						LibavoidRouting.autoReroute(graph, edges);
-					})).setAttribute('title', mxResources.get('libavoidAutoRoute'));
+					}))).setAttribute('title', mxResources.get('libavoidAutoRoute'));
 			}
 
 			Format.processMenuIcon(this.edgeStyleChange(menu, '', [mxConstants.STYLE_EDGE, mxConstants.STYLE_ELBOW, mxConstants.STYLE_CURVED, mxConstants.STYLE_NOEDGESTYLE, 'libavoidRouting'],
@@ -521,6 +528,25 @@ Menus.prototype.get = function(name)
 };
 
 /**
+ * The resource keys of the titles of the menus whose title is not the
+ * resource of their name: Extras is Settings in every theme (one name per
+ * command, Kym and the driver, 17 December 2026, docs/fusion-glossary.md).
+ */
+Menus.prototype.menuTitles = {extras: 'settings'};
+
+/**
+ * Returns the title of the menu with the given name (the menubar, the
+ * submenus without a label and the paths of the omnibox). The name of a menu
+ * in menuTitles is in no resource file, so it has a resource only if a
+ * configuration gives it a text, which is the title then.
+ */
+Menus.prototype.getMenuTitle = function(name)
+{
+	return (this.menuTitles != null && Object.prototype.hasOwnProperty.call(this.menuTitles, name)) ?
+		mxResources.get(name, null, mxResources.get(this.menuTitles[name])) : mxResources.get(name);
+};
+
+/**
  * Adds the given submenu.
  */
 Menus.prototype.addSubmenu = function(name, menu, parent, label)
@@ -539,7 +565,7 @@ Menus.prototype.addSubmenu = function(name, menu, parent, label)
 	
 		if (menu.showDisabled || enabled)
 		{
-			submenu = menu.addItem(label || mxResources.get(name),
+			submenu = menu.addItem(label || this.getMenuTitle(name),
 				null, null, parent, null, enabled);
 			this.addMenu(name, menu, submenu);
 
@@ -1618,9 +1644,31 @@ Menus.prototype.addMenuItem = function(menu, key, parent, trigger, sprite, label
 		}), parent, sprite, action.isEnabled());
 		
 		// Adds checkmark image
-		if (action.toggleAction && action.isSelected())
+		if (action.toggleAction && item != null)
 		{
-			menu.addCheckmark(item, Editor.checkmarkImage);
+			var checkmark = (action.isSelected()) ? menu.addCheckmark(item, Editor.checkmarkImage) : null;
+
+			// Sets the checkmark of the open menu to the state of the action
+			// (EditorUi.updateMenuToggles)
+			item.updateMenuToggle = function()
+			{
+				var selected = action.isSelected();
+
+				if (selected && checkmark == null)
+				{
+					checkmark = menu.addCheckmark(item, Editor.checkmarkImage);
+				}
+				else if (!selected && checkmark != null)
+				{
+					if (checkmark.parentNode != null)
+					{
+						checkmark.parentNode.removeChild(checkmark);
+					}
+
+					checkmark = null;
+					item.setAttribute('aria-checked', 'false');
+				}
+			};
 		}
 
 		this.addShortcut(item, action, menu.hideShortcuts);
@@ -2126,7 +2174,7 @@ Menus.prototype.createMenubar = function(container)
 		{
 			(mxUtils.bind(this, function(menu, name)
 			{
-				var elt = menubar.addMenu(mxResources.get(name), mxUtils.bind(this, function(popupMenu, parent)
+				var elt = menubar.addMenu(this.getMenuTitle(name), mxUtils.bind(this, function(popupMenu, parent)
 				{
 					try
 					{

@@ -241,16 +241,16 @@ Editor.shareImage = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53M
  */
 Editor.roughFillStyles = [{val: 'auto', dispName: 'Auto', res: 'automatic'}, {val: 'hachure', dispName: 'Hachure', res: 'hachure'},
 	{val: 'solid', dispName: 'Solid', res: 'solid'}, {val: 'zigzag', dispName: 'Zigzag', res: 'zigzag'},
-	{val: 'cross-hatch', dispName: 'Cross Hatch', res: 'crossHatch'}, {val: 'dashed', dispName: 'Dashed', res: 'dashed'},
-	{val: 'zigzag-line', dispName: 'Zigzag Line', res: 'zigzagLine'}];
+	{val: 'cross-hatch', dispName: 'Cross hatch', res: 'crossHatch'}, {val: 'dashed', dispName: 'Dashed', res: 'dashed'},
+	{val: 'zigzag-line', dispName: 'Zigzag line', res: 'zigzagLine'}];
 
 /**
  * Fill styles for normal mode.
  */
 Editor.fillStyles = [{val: 'auto', dispName: 'Auto', res: 'automatic'}, {val: 'hatch', dispName: 'Hatch', res: 'hatch'},
 	{val: 'solid', dispName: 'Solid', res: 'solid'}, {val: 'dots', dispName: 'Dots', res: 'dots'},
-	{val: 'cross-hatch', dispName: 'Cross Hatch', res: 'crossHatch'}, {val: 'dashed', dispName: 'Dashed', res: 'dashed'},
-	{val: 'zigzag-line', dispName: 'Zigzag Line', res: 'zigzagLine'}];
+	{val: 'cross-hatch', dispName: 'Cross hatch', res: 'crossHatch'}, {val: 'dashed', dispName: 'Dashed', res: 'dashed'},
+	{val: 'zigzag-line', dispName: 'Zigzag line', res: 'zigzagLine'}];
 
 /**
  * List of supported custom themes.
@@ -705,7 +705,8 @@ Editor.getFeatureDefault = function(row, theme, platform)
 /**
  * Returns true if the given feature of Editor.featureDefaults is on: the URL
  * parameter of the feature, else its key in the configuration (not with the
- * URL parameter auto), else the default of the given theme (default is the current theme) on the given
+ * URL parameter auto), else the setting of the user (Editor.getFeatureUserValue,
+ * not with the URL parameter auto), else the default of the given theme (default is the current theme) on the given
  * platform (default is the platform of this session). Unknown features are
  * off, and so are the features that the build leaves out (the public build,
  * see Editor.isPublicBuild and publicBuild in Editor.featureDefaults); a
@@ -741,10 +742,34 @@ Editor.isFeatureEnabled = function(name, theme, platform)
 			{
 				result = Editor.featureConfig[row.config] === true;
 			}
+			else if (param != 'auto')
+			{
+				// The setting of the user (Settings › Canvas of Fusion, see
+				// Editor.getFeatureUserValue)
+				var user = Editor.getFeatureUserValue(name, theme);
+
+				if (user != null)
+				{
+					result = user === true;
+				}
+			}
 		}
 	}
 
 	return result;
+};
+
+/**
+ * Returns the value that the user chose for the given feature of
+ * Editor.featureDefaults in the given theme (true or false), or null if the
+ * user chose none, so that the default of the theme applies. The URL and the
+ * configuration win over it (see Editor.isFeatureEnabled). This returns null,
+ * the application returns the switches of Settings › Canvas of Fusion (see
+ * diagramly/Editor.js).
+ */
+Editor.getFeatureUserValue = function(name, theme)
+{
+	return null;
 };
 
 /**
@@ -1336,6 +1361,82 @@ Editor.getLabelForStylename = function(name)
 	}
 	
 	return name;
+};
+
+/**
+ * Words with capitals of their own, by their lower case: the acronyms and
+ * names that a title made from an ID or a file name in title case or in
+ * sentence case writes wrongly (Ai for ai-machine-learning, Uml for
+ * umlActor). Words that are also common English words (it, us, ar, am,
+ * ram, san) are not in the list.
+ */
+Editor.fixedCaseWords = {'2d': '2D', '3d': '3D', '4g': '4G', '5g': '5G',
+	'ai': 'AI', 'api': 'API', 'apis': 'APIs', 'archimate': 'ArchiMate',
+	'aws': 'AWS', 'bpmn': 'BPMN', 'c4': 'C4', 'cad': 'CAD', 'cd': 'CD',
+	'cdn': 'CDN', 'ci': 'CI', 'cli': 'CLI', 'cpu': 'CPU', 'crm': 'CRM',
+	'css': 'CSS', 'db': 'DB', 'ddos': 'DDoS', 'devops': 'DevOps', 'dfd': 'DFD',
+	'dns': 'DNS', 'er': 'ER', 'erd': 'ERD', 'erp': 'ERP', 'ftp': 'FTP',
+	'gcp': 'GCP', 'github': 'GitHub', 'gitlab': 'GitLab', 'gps': 'GPS',
+	'gpu': 'GPU', 'hr': 'HR', 'html': 'HTML', 'http': 'HTTP', 'https': 'HTTPS',
+	'iaas': 'IaaS', 'iam': 'IAM', 'ibm': 'IBM', 'id': 'ID', 'iot': 'IoT',
+	'ip': 'IP', 'json': 'JSON', 'k8s': 'K8s', 'kpi': 'KPI', 'lan': 'LAN',
+	'mfa': 'MFA', 'ml': 'ML', 'nfc': 'NFC', 'nosql': 'NoSQL', 'oci': 'OCI',
+	'os': 'OS', 'paas': 'PaaS', 'pc': 'PC', 'pdf': 'PDF', 'qr': 'QR',
+	'rss': 'RSS', 'saas': 'SaaS', 'sap': 'SAP', 'sdk': 'SDK', 'seo': 'SEO',
+	'siem': 'SIEM', 'sql': 'SQL', 'ssd': 'SSD', 'ssh': 'SSH', 'sso': 'SSO',
+	'ssl': 'SSL', 'svg': 'SVG', 'sysml': 'SysML', 'tcp': 'TCP', 'tls': 'TLS',
+	'tv': 'TV', 'udp': 'UDP', 'ui': 'UI', 'uml': 'UML', 'url': 'URL',
+	'usb': 'USB', 'ux': 'UX', 'vm': 'VM', 'vms': 'VMs', 'vpc': 'VPC',
+	'vpn': 'VPN', 'vr': 'VR', 'waf': 'WAF', 'wan': 'WAN', 'xml': 'XML',
+	'yaml': 'YAML'};
+
+/**
+ * Words that title case writes in lower case inside a title: articles,
+ * conjunctions and short prepositions.
+ */
+Editor.titleCaseMinorWords = ['a', 'an', 'and', 'as', 'at', 'but', 'by',
+	'for', 'from', 'in', 'into', 'nor', 'of', 'on', 'or', 'per', 'the', 'to',
+	'via', 'vs', 'with'];
+
+/**
+ * Returns the given title, made from an ID or a file name in title case or
+ * in sentence case, with the capitals of the words in fixedCaseWords (AI
+ * Machine Learning for Ai Machine Learning, UML actor for Uml actor). Only
+ * words in lower case or with one capital at the start change, so a word
+ * with capitals of its own, such as IOS or GitLab, stays as it is. With
+ * titleCase, the words of titleCaseMinorWords between two other words are
+ * written in lower case, too (Threats and Services for Threats And
+ * Services). Titles that people wrote must not go through this function.
+ */
+Editor.fixTitleCase = function(title, titleCase)
+{
+	if (title == null)
+	{
+		return title;
+	}
+
+	var words = Editor.fixedCaseWords;
+	var minor = Editor.titleCaseMinorWords;
+
+	return String(title).replace(/[A-Za-z0-9]+/g, function(word, offset, str)
+	{
+		if (/^[A-Z]?[a-z0-9]+$/.test(word))
+		{
+			var lc = word.toLowerCase();
+
+			if (Object.prototype.hasOwnProperty.call(words, lc))
+			{
+				return words[lc];
+			}
+			else if (titleCase && offset > 0 && str.charAt(offset - 1) == ' ' &&
+				str.charAt(offset + word.length) == ' ' && mxUtils.indexOf(minor, lc) >= 0)
+			{
+				return lc;
+			}
+		}
+
+		return word;
+	});
 };
 
 /**
@@ -1977,9 +2078,48 @@ Editor.prototype.getEditBlankUrl = function(params)
 }
 
 /**
- * 
+ * The origins of editors that serve their URL without a redirect to another
+ * origin, which editAsNew sends a diagram to only (see getEditOrigin). The
+ * application sets its editors (see diagramly/Editor.js).
  */
-Editor.prototype.editAsNew = function(xml, title, lightbox, pageId)
+Editor.editOrigins = [];
+
+/**
+ * Returns the origin of the given URL of an editor (relative to the page)
+ * where it is the origin of this page or one of Editor.editOrigins, whose
+ * editor says ready from that origin, else null. Another server can redirect
+ * the editor to another origin (eg. the #base server of a viewer bundle, http
+ * to https or to www), and file: and the schemes of the desktop app have no
+ * origin to compare.
+ */
+Editor.getEditOrigin = function(url)
+{
+	try
+	{
+		var u = new URL(url, window.location.href);
+
+		return ((u.protocol == 'http:' || u.protocol == 'https:') &&
+			(u.origin == window.location.origin ||
+			mxUtils.indexOf(Editor.editOrigins, u.origin) >= 0)) ?
+			u.origin : null;
+	}
+	catch (e)
+	{
+		// No URL in the browser
+		return null;
+	}
+};
+
+/**
+ * Opens the given XML in a new editor window with the optional title, in the
+ * lightbox if lightbox is true, on the page with the given ID. effect is the
+ * effect of the editor when it shows the diagram (pop, see the client mode of
+ * App.start). If keepHash is true, the editor keeps the diagram until the
+ * first change, so that a refresh before shows it again (the copies of the
+ * new lightbox and viewer, see keepFileInHash in the editor of the app,
+ * which keeps it in the session of the tab, not in the URL).
+ */
+Editor.prototype.editAsNew = function(xml, title, lightbox, pageId, effect, keepHash)
 {
 	var p = (title != null) ? '?title=' + encodeURIComponent(title) : '';
 	
@@ -1996,18 +2136,33 @@ Editor.prototype.editAsNew = function(xml, title, lightbox, pageId)
 	{
 		p += ((p.length > 0) ? '&' : '?') + 'page-id=' + encodeURIComponent(pageId);
 	}
+
+	if (effect != null)
+	{
+		p += ((p.length > 0) ? '&' : '?') + 'effect=' + encodeURIComponent(effect);
+	}
+
+	if (keepHash)
+	{
+		p += ((p.length > 0) ? '&' : '?') + 'keepHash=1';
+	}
 	
 	if (!navigator.standalone &&
 		typeof window.postMessage !== 'undefined')
 	{
 		var wnd = null;
-		
+		var origin = Editor.getEditOrigin(this.getEditBlankUrl(''));
+
+		// Sends the diagram only to the editor of a known origin, not to a page
+		// of another origin that the window shows later and that says ready
+		// (an editor of another origin gets it as before, see getEditOrigin)
 		var l = mxUtils.bind(this, function(evt)
 		{
-			if (evt.data == 'ready' && evt.source == wnd)
+			if (evt.data == 'ready' && evt.source == wnd &&
+				(origin == null || evt.origin == origin))
 			{
 				mxEvent.removeListener(window, 'message', l);
-				wnd.postMessage(xml, '*');
+				wnd.postMessage(xml, (origin != null) ? origin : '*');
 			}
 		});
 
@@ -3727,8 +3882,6 @@ function installDialogEdgeResizeHandles(container, addHandle)
  */
 function installMxWindowEdgeResizeHandles(wnd)
 {
-	var minSize = wnd.minimumSize || new mxRectangle(0, 0, 50, 40);
-
 	var addHandle = function(el, edges)
 	{
 		var startX = null, startY = null;
@@ -3768,6 +3921,11 @@ function installMxWindowEdgeResizeHandles(wnd)
 			if (startX == null) return;
 			var dx = mxEvent.getClientX(evt) - startX;
 			var dy = mxEvent.getClientY(evt) - startY;
+
+			// The minimum size as it is now: a window may replace it after
+			// the handles are installed (eg. lowered to fit a phone), and
+			// mxWindow.setSize applies the current one too
+			var minSize = wnd.minimumSize || new mxRectangle(0, 0, 50, 40);
 
 			var newX = startWinX, newY = startWinY;
 			var newW = startW, newH = startH;
@@ -4201,6 +4359,12 @@ var ErrorDialog = function(editorUi, title, message, buttonText, fn, retry, butt
 	div.appendChild(btns);
 
 	this.container = div;
+
+	// The layout of the message of the theme (MessageTemplate.js)
+	if (editorUi != null && typeof editorUi.installMessageLayout === 'function')
+	{
+		editorUi.installMessageLayout(this, 'error', arguments);
+	}
 };
 
 /**
@@ -5126,7 +5290,7 @@ var PageSetupDialog = function(editorUi)
 		'Changes the style of the shapes whose data matches.'));
 	addPageAction('dataSources', mxResources.get('pageDataSourcesHint', null,
 		'Fills or creates shapes with the rows of Google Sheets or CSV files.'),
-		'refreshDataSources', mxResources.get('refreshAll', null, 'Refresh All'));
+		'refreshDataSources', mxResources.get('refreshAll', null, 'Refresh all'));
 
 	// Apply function
 	var applyFn = function()
@@ -6219,9 +6383,9 @@ var WrapperWindow = function(editorUi, title, x, y, w, h, fn, div)
 	// them fading in from 100 to 200 %, and zoomed out the major lines doubled
 	// until they are at least adaptiveGridMajorMin apart; the grid size and
 	// snapping do not change. This returns false, the grid of before; the
-	// application returns the feature adaptiveGrid (diagramly/Editor.js), on by
-	// default in the theme Fusion, which the URL and the configuration turn on
-	// or off in every theme.
+	// application returns the feature adaptiveGrid (diagramly/Editor.js), off by
+	// default in every theme, which the URL, the configuration and Settings ›
+	// Canvas of Fusion turn on in every theme.
 	mxGraphView.prototype.isAdaptiveGrid = function()
 	{
 		return false;

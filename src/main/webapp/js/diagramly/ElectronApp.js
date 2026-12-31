@@ -126,6 +126,20 @@ mxStencilRegistry.allowEval = false;
 		return [];
 	};
 
+	// About draw.io and the version at the end of the Help menu show the
+	// version of the desktop app (app.getVersion() of its main process), not
+	// the one of the editor that it bundles (EditorUi.VERSION, the placeholder
+	// @DRAWIO-VERSION@ where it runs the sources). Electron puts the name and
+	// the version of the app into its user agent ("draw.io/32.7.4 Chrome/...
+	// Electron/..."); without them, the version of the editor. Only digits,
+	// letters, dots, plus and minus are taken, so the text stays plain.
+	EditorUi.prototype.getAppVersion = function()
+	{
+		var match = /(?:^|\s)draw\.io\/(\d+(?:\.\d+)+[0-9A-Za-z.+-]*)/.exec(navigator.userAgent);
+
+		return (match != null) ? match[1] : EditorUi.VERSION;
+	};
+
 	// Disables preview option in embed dialog
 	EmbedDialog.showPreviewOption = false;
 
@@ -1023,7 +1037,9 @@ mxStencilRegistry.allowEval = false;
 	};
 
 	/**
-	 * Sends the menus to the main process if they have changed.
+	 * Sends the menus to the main process if they have changed, with the
+	 * language of their texts for the items that the desktop app has next to
+	 * them (Settings…, Window). It knows only the language of the Mac.
 	 */
 	App.prototype.updateAppMenu = function()
 	{
@@ -1034,9 +1050,17 @@ mxStencilRegistry.allowEval = false;
 		if (this.appMenus == null || !blocked)
 		{
 			this.appMenus = this.menus.createAppMenus(Object.create(null));
+			this.appMenuLanguage = PreviewDialog.getResourceLanguage();
 		}
 
-		var data = {menus: this.appMenus, blocked: blocked};
+		var data = {menus: this.appMenus, language: this.appMenuLanguage, blocked: blocked};
+		var layout = this.menus.getAppMenuLayout();
+
+		if (layout != null)
+		{
+			data.layout = layout;
+		}
+
 		var json = JSON.stringify(data);
 
 		if (this.lastAppMenu != json)
@@ -1143,6 +1167,55 @@ mxStencilRegistry.allowEval = false;
 	};
 
 	/**
+	 * Items of the menus that the macOS menu bar of the desktop app has
+	 * elsewhere with the layout mac (see getAppMenuLayout): About, the update
+	 * check and the zoom of the window are in its draw.io and View menus.
+	 */
+	Menus.prototype.appMenuMacItems = {help: ['check4Updates', 'restartToUpdate',
+		'desktopResetZoom', 'desktopZoomIn', 'desktopZoomOut', 'about']};
+
+	/**
+	 * Returns the layout of the macOS menu bar that the menus are made for:
+	 * mac where the desktop app offers it (appMenuLayout=mac, next to
+	 * appMenu=1), else null for the menus of the window. With mac the desktop
+	 * app shows About, the update check and the zoom of the window itself (in
+	 * View ▸ Interface Size), and Settings… (Command+,) opens the Settings
+	 * dialog of Fusion. An older desktop app offers none, so the menus keep
+	 * these items there.
+	 */
+	Menus.prototype.getAppMenuLayout = function()
+	{
+		return (mxClient.IS_MAC && urlParams['appMenuLayout'] == 'mac') ? 'mac' : null;
+	};
+
+	/**
+	 * Returns the names of the menus of the menubar that the macOS menu bar
+	 * shows. With the layout mac, Fusion leaves out Extras, whose items its
+	 * Settings dialog has, plugins included (the menu simpleSettings adds
+	 * extras), as the desktop app opens it with draw.io › Settings…. Classic
+	 * keeps it: Edit Diagram…, Diagram language, Plugins… and Configuration…
+	 * have no other place there.
+	 */
+	Menus.prototype.getAppMenuNames = function()
+	{
+		var result = [];
+		var noExtras = this.getAppMenuLayout() == 'mac' && this.isAppMenuSettingsShown() &&
+			typeof this.isSimpleSettingsMenuShown === 'function' && this.isSimpleSettingsMenuShown('extras');
+
+		for (var i = 0; i < this.defaultMenuItems.length; i++)
+		{
+			var name = this.defaultMenuItems[i];
+
+			if (this.get(name) != null && !(noExtras && name == 'extras'))
+			{
+				result.push(name);
+			}
+		}
+
+		return result;
+	};
+
+	/**
 	 * Returns the menus of the menubar for the macOS menu bar and adds the rows
 	 * of the enabled items to the given object with their IDs. The menus are
 	 * created as for the window (see createMenubar) but not shown.
@@ -1150,16 +1223,24 @@ mxStencilRegistry.allowEval = false;
 	Menus.prototype.createAppMenus = function(rows)
 	{
 		var result = [];
+		var names = this.getAppMenuNames();
+		var settingsMenu = this.getAppMenuSettingsMenu(names);
+		var left = (this.getAppMenuLayout() == 'mac') ? this.appMenuMacItems : {};
 
-		for (var i = 0; i < this.defaultMenuItems.length; i++)
+		for (var i = 0; i < names.length; i++)
 		{
-			var name = this.defaultMenuItems[i];
+			var name = names[i];
 			var menu = this.get(name);
 
 			if (menu != null)
 			{
 				var popup = new mxPopupMenu(mxUtils.bind(this, function(popupMenu, parent)
 				{
+					if (name == settingsMenu)
+					{
+						this.addAppMenuSettings(popupMenu, parent);
+					}
+
 					menu.funct.call(this, popupMenu, parent);
 					this.appendPluginMenuItems(name, popupMenu, parent);
 				}));
@@ -1176,13 +1257,92 @@ mxStencilRegistry.allowEval = false;
 					// ignore
 				}
 
-				result.push({id: name, key: name, label: mxResources.get(name),
-					items: this.createAppMenuItems(popup.tbody, name,
-						menu.isEnabled(), rows)});
+				var items = this.createAppMenuItems(popup.tbody, name, menu.isEnabled(), rows);
+
+				if (Object.prototype.hasOwnProperty.call(left, name))
+				{
+					items = this.removeAppMenuItems(items, left[name]);
+				}
+
+				result.push({id: name, key: name, label: this.getMenuTitle(name), items: items});
 			}
 		}
 
 		return result;
+	};
+
+	/**
+	 * Returns the items without those with the given keys, and without the
+	 * separators that are then at the start, at the end or next to another.
+	 */
+	Menus.prototype.removeAppMenuItems = function(items, keys)
+	{
+		var result = [];
+		var separator = false;
+
+		for (var i = 0; i < items.length; i++)
+		{
+			var item = items[i];
+
+			if (item.separator)
+			{
+				separator = result.length > 0;
+			}
+			else if (mxUtils.indexOf(keys, item.key) < 0)
+			{
+				if (separator)
+				{
+					result.push({separator: true});
+					separator = false;
+				}
+
+				result.push(item);
+			}
+		}
+
+		return result;
+	};
+
+	/**
+	 * Returns the name of the menu for the Settings of the theme in the macOS
+	 * menu bar (see addAppMenuSettings) of the given names of its menus:
+	 * Extras, or the first menu without it, where the configuration hides
+	 * Extras (hideMenus takes it out of defaultMenuItems), as … › Settings is
+	 * still shown then, or the layout mac leaves it out (getAppMenuNames).
+	 */
+	Menus.prototype.getAppMenuSettingsMenu = function(names)
+	{
+		return (mxUtils.indexOf(names, 'extras') >= 0) ? 'extras' :
+			((names.length > 0) ? names[0] : null);
+	};
+
+	/**
+	 * Adds the Settings of the theme (Fusion's simpleSettings, shown in … and
+	 * not in the menus of the menubar) at the top of a menu in the macOS menu
+	 * bar (see getAppMenuSettingsMenu). The desktop app moves the item with
+	 * this key to draw.io › Settings… (Command+,), which runs Extras ›
+	 * Configuration without it, and drops the separator after it. The same
+	 * condition as … › Settings (SimpleModern.js).
+	 */
+	Menus.prototype.addAppMenuSettings = function(menu, parent)
+	{
+		if (this.isAppMenuSettingsShown())
+		{
+			this.addMenuItems(menu, ['simpleSettings', '-'], parent);
+		}
+	};
+
+	/**
+	 * Returns true if the macOS menu bar has the Settings of the theme (see
+	 * addAppMenuSettings).
+	 */
+	Menus.prototype.isAppMenuSettingsShown = function()
+	{
+		var ui = this.editorUi;
+
+		return ui.actions.get('simpleSettings') != null && this.get('simpleSettings') != null &&
+			typeof this.isSimpleMenuMap === 'function' && this.isSimpleMenuMap() &&
+			typeof ui.isSimpleSettingsShown === 'function' && ui.isSimpleSettingsShown();
 	};
 
 	/**
@@ -3273,8 +3433,24 @@ mxStencilRegistry.allowEval = false;
 	
 	EditorUi.prototype.saveRequest = function(filename, format, fn, data, base64Encoded, mimeType)
 	{
+		// The export that the Export dialog stores for this file after this
+		// call, in the same click (beginLastExport in PreviewDialog.js): a file
+		// that the main process does not make ends it as not saved, also if it
+		// finds the main process busy with the file of another export of its
+		// format, and the file that is made is saved with it
+		var exportHandle = (typeof this.beginLastExport === 'function') ?
+			this.beginLastExport(format) : null;
 		var xhr = fn(filename, '1');
-		
+
+		var notMade = mxUtils.bind(this, function()
+		{
+			if (exportHandle != null)
+			{
+				this.endLastExport(format, false, exportHandle);
+				exportHandle = null;
+			}
+		});
+
 		if (xhr != null && this.spinner.spin(document.body, mxResources.get('saving')))
 		{
 			xhr.send(mxUtils.bind(this, function()
@@ -3283,17 +3459,23 @@ mxStencilRegistry.allowEval = false;
 				
 				if (xhr.getStatus() >= 200 && xhr.getStatus() <= 299)
 				{
-					this.saveData(filename, format, xhr.getText(), mimeType, true);
+					this.saveData(filename, format, xhr.getText(), mimeType, true, null, exportHandle);
 				}
 				else
 				{
+					notMade();
 					this.handleError({message: mxResources.get('errorSavingFile')});
 				}
 			}), mxUtils.bind(this, function(resp)
 			{
+				notMade();
 				this.spinner.stop();
 				this.handleError(resp);
 			}));
+		}
+		else
+		{
+			notMade();
 		}
 	};
 
@@ -3512,111 +3694,164 @@ mxStencilRegistry.allowEval = false;
 		}
 	};
 	
-	EditorUi.prototype.saveData = async function(filename, format, data, mimeType, base64Encoded)
+	EditorUi.prototype.saveData = async function(filename, format, data, mimeType, base64Encoded,
+		defaultMode, exportHandle)
 	{
+		// The export that the Export dialog stored for this file
+		// (beginLastExport in PreviewDialog.js), the given handle of the
+		// request of the file (saveRequest, exportPageAnimation) or taken
+		// before the first await, so that the files of two exports of the same
+		// format end each its own export. A file that is not saved (a cancelled
+		// Save dialog, a request that failed, no data or an error while
+		// writing it) takes it back
+		var exportEntry = (exportHandle != null) ? exportHandle :
+			((typeof this.beginLastExport === 'function') ?
+			this.beginLastExport(format) : null);
+
+		var endExport = mxUtils.bind(this, function(saved)
+		{
+			if (exportEntry != null)
+			{
+				this.endLastExport(format, saved, exportEntry);
+				exportEntry = null;
+			}
+		});
+
+		var failed = mxUtils.bind(this, function(e)
+		{
+			endExport(false);
+			this.spinner.stop();
+			this.handleError(e, mxResources.get('errorSavingFile'));
+		});
+
 		var resume = (this.spinner != null && this.spinner.pause != null) ? this.spinner.pause() : function() {};
 		var file = this.getCurrentFile();
-		// Defaults to the folder of the current file like saveAs [jgraph/drawio-desktop#2132]
-		var lastDir = (file != null && file.fileObject != null && file.fileObject.path != null) ?
-			await requestSync({action: 'dirname', path: file.fileObject.path}) :
-			localStorage.getItem('.lastExpDir');
-		
+		var lastDir = null;
+
+		try
+		{
+			// Defaults to the folder of the current file like saveAs [jgraph/drawio-desktop#2132]
+			lastDir = (file != null && file.fileObject != null && file.fileObject.path != null) ?
+				await requestSync({action: 'dirname', path: file.fileObject.path}) :
+				localStorage.getItem('.lastExpDir');
+		}
+		catch (e)
+		{
+			failed(e);
+
+			return;
+		}
+
 		// Spinner.stop is asynchronous so we must invoke save dialog asynchronously
 		// to give the spinner some time to stop spinning
 		window.setTimeout(mxUtils.bind(this, async function()
 		{
-			var dlgConfig = {
-				action: 'showSaveDialog',
-				defaultPath: (lastDir || (await requestSync('getDocumentsFolder'))) + '/' + filename
-			};
-			var filters = null;
-			
-			switch (format)
+			try
 			{
-				case 'xmlpng':
-				case 'png':
-					filters = [
-				          { name: 'PNG Images', extensions: ['png'] }
-				       ];
-				break;
-				case 'jpg':
-				case 'jpeg':
-					filters = [
-				          { name: 'JPEG Images', extensions: ['jpg', 'jpeg'] }
-				       ];
-				break;
-				case 'svg':
-					filters = [
-				          { name: 'SVG Images', extensions: ['svg'] }
-				       ];
-				break;
-				case 'pdf':
-					filters = [
-				          { name: 'PDF Documents', extensions: ['pdf'] }
-				       ];
-				break;
-				case 'vsdx':
-					filters = [
-				          { name: 'VSDX Documents', extensions: ['vsdx'] }
-				       ];
-				break;
-				case 'html':
-					filters = [
-				          { name: 'HTML Documents', extensions: ['html'] }
-				       ];
-				break;
-				case 'xml':
-					filters = [
-				          { name: 'XML Documents', extensions: ['xml'] }
-				       ];
-				break;
-				case 'txt':
-					filters = [
-				          { name: 'Plain Text', extensions: ['txt'] }
-				       ];
-				break;
-				case 'gif':
-					filters = [
-				          { name: 'GIF Images', extensions: ['gif'] }
-				       ];
-				break;
-				case 'mp4':
-					filters = [
-				          { name: 'MP4 Videos', extensions: ['mp4'] }
-				       ];
-				break;
-			};
+				var dlgConfig = {
+					action: 'showSaveDialog',
+					defaultPath: (lastDir || (await requestSync('getDocumentsFolder'))) + '/' + filename
+				};
+				var filters = null;
 			
-			dlgConfig['filters'] = filters;
-			//showSaveDialog
-			var path = await requestSync(dlgConfig);
-
-	        if (path != null)
-	        {
-	        	localStorage.setItem('.lastExpDir', await requestSync({action: 'dirname', path: path}));
-
-	        	if (data == null || data.length == 0)
+				switch (format)
 				{
-					this.handleError({message: mxResources.get('errorSavingFile')});
+					case 'xmlpng':
+					case 'png':
+						filters = [
+					          { name: 'PNG Images', extensions: ['png'] }
+					       ];
+					break;
+					case 'jpg':
+					case 'jpeg':
+						filters = [
+					          { name: 'JPEG Images', extensions: ['jpg', 'jpeg'] }
+					       ];
+					break;
+					case 'svg':
+						filters = [
+					          { name: 'SVG Images', extensions: ['svg'] }
+					       ];
+					break;
+					case 'pdf':
+						filters = [
+					          { name: 'PDF Documents', extensions: ['pdf'] }
+					       ];
+					break;
+					case 'vsdx':
+						filters = [
+					          { name: 'VSDX Documents', extensions: ['vsdx'] }
+					       ];
+					break;
+					case 'html':
+						filters = [
+					          { name: 'HTML Documents', extensions: ['html'] }
+					       ];
+					break;
+					case 'xml':
+						filters = [
+					          { name: 'XML Documents', extensions: ['xml'] }
+					       ];
+					break;
+					case 'txt':
+						filters = [
+					          { name: 'Plain Text', extensions: ['txt'] }
+					       ];
+					break;
+					case 'gif':
+						filters = [
+					          { name: 'GIF Images', extensions: ['gif'] }
+					       ];
+					break;
+					case 'mp4':
+						filters = [
+					          { name: 'MP4 Videos', extensions: ['mp4'] }
+					       ];
+					break;
+				};
+			
+				dlgConfig['filters'] = filters;
+				//showSaveDialog
+				var path = await requestSync(dlgConfig);
+
+		        if (path == null)
+		        {
+		        	endExport(false);
+		        }
+		        else
+		        {
+		        	localStorage.setItem('.lastExpDir', await requestSync({action: 'dirname', path: path}));
+
+		        	if (data == null || data.length == 0)
+					{
+						endExport(false);
+						this.handleError({message: mxResources.get('errorSavingFile')});
+					}
+					else
+					{
+						resume();
+
+						electron.request({
+							action: 'writeFile',
+							path: path,
+							data: data,
+							enc: (base64Encoded) ? 'base64' : 'utf-8'
+						}, mxUtils.bind(this, function ()
+					    {
+							endExport(true);
+							this.spinner.stop();
+			        	}), mxUtils.bind(this, function (e)
+					    {
+							endExport(false);
+							this.spinner.stop();
+							this.handleError(e, mxResources.get('errorSavingFile'));
+			        	}));
+					}
 				}
-				else
-				{
-					resume();
-					
-					electron.request({
-						action: 'writeFile',
-						path: path,
-						data: data,
-						enc: (base64Encoded) ? 'base64' : 'utf-8'
-					}, mxUtils.bind(this, function ()
-				    {
-						this.spinner.stop();
-		        	}), mxUtils.bind(this, function (e)
-				    {
-						this.spinner.stop();
-						this.handleError(e, mxResources.get('errorSavingFile'));
-		        	}));
-				}
+			}
+			catch (e)
+			{
+				failed(e);
 			}
 		}), 50);
 	};

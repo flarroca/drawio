@@ -2369,6 +2369,7 @@ Graph.edgeStyles = ['edgeStyle', 'elbow', 'jumpStyle', 'jumpSize', 'startArrow',
 	'flowAnimationType', 'flowAnimationSize', 'flowAnimationCount', 'flowAnimationLoop',
 	'sourcePerimeterSpacing', 'targetPerimeterSpacing', 'fixedPointSpacing', 'curved',
 	'curveGeometry', 'trimCurve', 'linecap', 'linejoin', 'libavoidRouting', 'libavoidSpacing',
+	'libavoidLanes', 'libavoidEdgeSpacing',
 	'followTerminals', 'labelPlacement'];
 
 /**
@@ -12651,6 +12652,18 @@ Graph.prototype.multiSelectionHandlesEnabled = false;
 Graph.prototype.isMultiSelectionHandlesEnabled = function()
 {
 	return this.multiSelectionHandlesEnabled;
+};
+
+/**
+ * Returns true if the box of multiple selected cells is faint and shows its
+ * handles only while the mouse is near one of them (see
+ * Graph.MultiSelectionHandler.isHoverReveal). Default is false, so the box
+ * keeps its handles; draw.io turns it on in the themes whose default shows
+ * the box (Editor.js).
+ */
+Graph.prototype.isMultiSelectionHoverReveal = function()
+{
+	return false;
 };
 
 /**
@@ -29294,11 +29307,12 @@ Graph.prototype.getCellTypeName = function(cell)
 	}
 
 	// Words of camel case and underscores without the version suffix,
-	// capitalized like the names of the resources, eg. Rectangle
+	// capitalized like the names of the resources, eg. Rectangle, with
+	// the acronyms in capitals, eg. UML actor for umlActor
 	name = mxUtils.trim(name.replace(/[0-9]+$/, '').replace(/_/g, ' ').
 		replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase());
 
-	return name.charAt(0).toUpperCase() + name.substring(1);
+	return Editor.fixTitleCase(name.charAt(0).toUpperCase() + name.substring(1));
 };
 
 /**
@@ -29725,7 +29739,7 @@ Graph.prototype.addTextOutlineButton = function()
 {
 	var graph = this;
 	var doc = this.container.ownerDocument;
-	var label = mxResources.get('textOutline', null, 'Text Outline');
+	var label = mxResources.get('textOutline', null, 'Text outline');
 	var font = '12px ' + Editor.defaultHtmlFont;
 	var colors = 'color:light-dark(#1d1d1f, #e5e5e7);background-color:light-dark(#ffffff, #2a2a2a);' +
 		'border:1px solid light-dark(#d0d0d0, #505050);';
@@ -31025,7 +31039,8 @@ HoverIcons.prototype.tolerance = (mxClient.IS_TOUCH) ? 6 : 0;
 /**
  * The colors of the handles and of the feedback of the canvas in the accent
  * of a theme (Graph.getCanvasPalette, the feature canvasAccent of the
- * application): the selection borders over a casing, the handles, the
+ * application): the selection borders (the box of a multi-selection over a
+ * casing, Graph.paintCasedRectangle), the handles, the
  * feedback of connections and drops, the drop targets of the shapes, Replace,
  * the rubber band and the guides. Each color is a pair of its light and its
  * dark value: shapes get light-dark colors, images (which cannot use the
@@ -31046,12 +31061,19 @@ Graph.canvasPalettes = {
 	// The tokens of Fusion (accent, surface, border-strong, text, on-accent,
 	// success and danger of styles/fusion.css). Its drop targets are the
 	// round buttons of its hover arrows (arrows, set by SimpleModern.js, which
-	// also styles the hover arrows) and neutral round drops, shown whole
+	// also styles the hover arrows) and neutral round drops, faded to 20 % as
+	// in Simple until the pointer is on one (Kym, 15 December 2026: the
+	// arrows were too bold)
 	fusion: {name: 'fusion', accent: ['#1F5FDB', '#6A9BFF'], surface: ['#FFFFFF', '#1C1F24'],
 		borderStrong: ['#C9CFD8', '#424852'], text: ['#1B1F24', '#E8EAED'],
 		onAccent: ['#FFFFFF', '#0B1630'], success: ['#1E7F3E', '#5BC27A'],
-		danger: ['#C9302C', '#FF7B72'], dropOpacity: 100, neutralDrops: true,
-		hoverArrows: false}
+		danger: ['#C9302C', '#FF7B72'], dropOpacity: 20, neutralDrops: true,
+		hoverArrows: false,
+		// The end of a connector at a fixed point: a lighter green (fixed)
+		// with a rim and a cross of a dark green (fixedRim), 2.33:1 against
+		// the accent of a connected end in light mode and 2.40:1 in dark mode
+		// (the success color was 1.12:1 and 1.22:1; Kym, 15 December 2026)
+		fixed: ['#2DBE60', '#C2FFD4'], fixedRim: ['#14532D', '#14532D']}
 };
 
 /**
@@ -31163,6 +31185,24 @@ Graph.getCanvasImages = function(palette, dark, active)
 		result.endTerminalHandle = end(7, a, ring);
 		result.fixedHandle = end(6, ok, cross);
 		result.endFixedHandle = end(7, ok, cross);
+
+		// The fixed points of a palette with a green of their own (fixed): a
+		// rim of 1.5 and the cross in fixedRim over a halo of the surface, of
+		// the same outer size (r + 1)
+		if (palette.fixed != null)
+		{
+			var f = palette.fixed[i];
+			var rim = palette.fixedRim[i];
+			var fixedEnd = function(r)
+			{
+				return Graph.createSvgImage(22, 22, '<circle cx="11" cy="11" r="' + (r + 1) + '" fill="' + s +
+					'"/><circle cx="11" cy="11" r="' + (r - 0.5) + '" stroke="' + rim + '" stroke-width="1.5" fill="' +
+					f + '"/><path d="m 8 8 L 14 14M 8 14 L 14 8" stroke="' + rim + '" stroke-width="1.5"/>');
+			};
+
+			result.fixedHandle = fixedEnd(6);
+			result.endFixedHandle = fixedEnd(7);
+		}
 
 		// Rotation: an outline glyph in the accent with a halo of the surface
 		var rotate = '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4.2h-4.2" fill="none" ' +
@@ -31296,7 +31336,11 @@ Graph.getCanvasSelectionColor = function(color)
  * Paints the given rectangle of a selection border (mxRectangleShape) over a
  * casing of 3 of the surface in the colors of the canvas, so that the border
  * shows on shapes in the accent. Assigned to the shape as its
- * paintVertexShape.
+ * paintVertexShape of the box of a multi-selection, which is outside the
+ * strokes of the shapes (Graph.MultiSelectionHandler.getPadding). Never for
+ * the selection border of a vertex, which is on the stroke of its shape or 2
+ * px outside it: the casing hid the stroke, so that a selected shape without
+ * a fill looked like a placeholder (the driver, 18 December 2026).
  */
 Graph.paintCasedRectangle = function(c, x, y, w, h)
 {
@@ -31319,21 +31363,26 @@ Graph.paintCasedRectangle = function(c, x, y, w, h)
 /**
  * Returns the given color of the feedback of the canvas (a connection, a
  * drop) in the colors of the canvas: the danger color for invalid targets,
+ * the success color for the outline of a fixed point of a connection (the
+ * green of before, mxConstants.OUTLINE_HIGHLIGHT_COLOR, where connect is
+ * true; as the fixed end of a connector, fixedHandle of getCanvasImages),
  * else the accent. Transparent stays transparent.
  */
-Graph.getCanvasFeedbackColor = function(palette, color)
+Graph.getCanvasFeedbackColor = function(palette, color, connect)
 {
 	var accent = Graph.getCanvasColor(palette, 'accent');
 	var danger = Graph.getCanvasColor(palette, 'danger');
+	var success = Graph.getCanvasColor(palette, 'success');
 
-	if (color != null && color != accent && color != danger &&
+	if (color != null && color != accent && color != danger && color != success &&
 		color != mxConstants.NONE && String(color).toLowerCase() != 'transparent')
 	{
 		var c = String(color).toLowerCase();
 		color = (c == String(mxConstants.DEFAULT_INVALID_COLOR).toLowerCase() ||
 			c == String(mxConstants.INVALID_COLOR).toLowerCase() ||
 			c == String(mxConstants.INVALID_CONNECT_TARGET_COLOR).toLowerCase()) ?
-			danger : accent;
+			danger : ((connect && c == String(mxConstants.OUTLINE_HIGHLIGHT_COLOR).toLowerCase()) ?
+			success : accent);
 	}
 
 	return color;
@@ -42050,7 +42099,11 @@ if (typeof mxVertexHandler !== 'undefined')
 		};
 
 		// Overrides highlight shape for connection points: a ring of 2 in the
-		// accent in the colors of the canvas (Graph.getCanvasPalette)
+		// success color of the canvas (Graph.getCanvasPalette), the green of
+		// before and of the fixed end of a connector, so that a fixed point
+		// differs from a floating target in the accent (Kym, 15 December
+		// 2026: "fixed connector drop is blue in Fusion (same as floating -
+		// confusing), in the old themes it is green")
 		mxConstraintHandler.prototype.createHighlightShape = function()
 		{
 			var palette = Graph.getCanvasPalette();
@@ -42058,7 +42111,7 @@ if (typeof mxVertexHandler !== 'undefined')
 
 			if (palette != null)
 			{
-				hl = new mxEllipse(null, null, Graph.getCanvasColor(palette, 'accent'), 2);
+				hl = new mxEllipse(null, null, Graph.getCanvasColor(palette, 'success'), 2);
 			}
 			else
 			{
@@ -42083,8 +42136,11 @@ if (typeof mxVertexHandler !== 'undefined')
 		 * The feedback of connections and drops (the targets of connections, of
 		 * moved cells and of shapes dropped on the diagram, canvasFeedback)
 		 * in the colors of the canvas: solid lines of 2 in the accent, or in the
-		 * danger color for invalid targets (Graph.getCanvasFeedbackColor),
-		 * instead of the green and blue of before at 50 %.
+		 * danger color for invalid targets and the success color for the
+		 * outline of a fixed point of a connection (connectFeedback, the
+		 * markers of mxConnectionHandler and mxEdgeHandler;
+		 * Graph.getCanvasFeedbackColor), instead of the green and blue of
+		 * before at 50 %.
 		 */
 		mxCellHighlight.prototype.isCanvasFeedback = function()
 		{
@@ -42100,7 +42156,8 @@ if (typeof mxVertexHandler !== 'undefined')
 
 			if (palette != null)
 			{
-				this.shape.stroke = Graph.getCanvasFeedbackColor(palette, this.shape.stroke);
+				this.shape.stroke = Graph.getCanvasFeedbackColor(palette, this.shape.stroke,
+					this.connectFeedback == true);
 				this.shape.opacity = 100;
 			}
 
@@ -42119,6 +42176,7 @@ if (typeof mxVertexHandler !== 'undefined')
 		{
 			var marker = edgeHandlerCreateMarkerCanvas.apply(this, arguments);
 			marker.highlight.canvasFeedback = true;
+			marker.highlight.connectFeedback = true;
 
 			return marker;
 		};
@@ -42245,6 +42303,7 @@ if (typeof mxVertexHandler !== 'undefined')
 
 			// Connections show their targets in the colors of the canvas
 			marker.highlight.canvasFeedback = true;
+			marker.highlight.connectFeedback = true;
 		
 			var markerGetCell = marker.getCell;
 			marker.getCell = mxUtils.bind(this, function(me)
@@ -42287,7 +42346,7 @@ if (typeof mxVertexHandler !== 'undefined')
 			var keys = ['shape', 'curved', 'rounded', 'comic', 'sketch', 'fillWeight', 'hachureGap',
 				'hachureAngle', 'jiggle', 'disableMultiStroke', 'disableMultiStrokeFill', 'fillStyle',
 				'curveFitting', 'simplification', 'comicStyle', 'jumpStyle', 'jumpSize', 'libavoidRouting',
-				'libavoidSpacing'];
+				'libavoidSpacing', 'libavoidLanes', 'libavoidEdgeSpacing'];
 			
 			for (var i = 0; i < keys.length; i++)
 			{
@@ -45071,12 +45130,297 @@ if (typeof mxVertexHandler !== 'undefined')
 			if (this.isRotatedGroupResize(cell))
 			{
 				var alpha = this.getFiniteRotation(this.getCurrentCellStyle(cell));
-				this.resizeRotatedGroupChildren(cell, this.model.getGeometry(cell),
-					newGeo, alpha, alpha);
+
+				// The pins of children (scaleCell) are not used in the turned
+				// frame of a rotated group, nested groups included
+				this.rotatedGroupResizeDepth = (this.rotatedGroupResizeDepth || 0) + 1;
+
+				try
+				{
+					this.resizeRotatedGroupChildren(cell, this.model.getGeometry(cell),
+						newGeo, alpha, alpha);
+				}
+				finally
+				{
+					this.rotatedGroupResizeDepth--;
+				}
 			}
 			else
 			{
 				graphResizeChildCells.apply(this, arguments);
+			}
+		};
+
+		/**
+		 * The values of the styles pinX and pinY of a child (see scaleCell).
+		 */
+		Graph.pinValuesX = ['left', 'right', 'both', 'center', 'scale'];
+		Graph.pinValuesY = ['top', 'bottom', 'both', 'center', 'scale'];
+
+		/**
+		 * Returns the pins of the given child (see scaleCell) as an object
+		 * with x and y, the values of pinX and pinY or null, and style, the
+		 * style of the child, or null if it is no vertex with a geometry, has
+		 * no pin, is locked (Edit > Lock) or is turned (a rotation that is not
+		 * a multiple of 180 degrees). The pins are read first, so that a child
+		 * without pins costs no more than before (the resize of a parent
+		 * calls this for each child).
+		 */
+		Graph.prototype.getChildPins = function(cell)
+		{
+			var model = this.getModel();
+			var style = (model.isVertex(cell) && model.getGeometry(cell) != null) ?
+				this.getCurrentCellStyle(cell) : null;
+			var x = (style != null && mxUtils.indexOf(Graph.pinValuesX, style['pinX']) >= 0) ? style['pinX'] : null;
+			var y = (style != null && mxUtils.indexOf(Graph.pinValuesY, style['pinY']) >= 0) ? style['pinY'] : null;
+
+			return ((x != null || y != null) && !this.isCellLocked(cell) &&
+				mxUtils.mod(this.getFiniteRotation(style), 180) == 0) ?
+				{x: x, y: y, style: style} : null;
+		};
+
+		/**
+		 * Returns the given cell and the descendants that are scaled with it
+		 * when it is resized with its children, for the scale of their styles
+		 * (see scaleCellsToBounds): without the children that keep their size
+		 * on an axis with a pin other than scale (see getChildPins) and their
+		 * descendants. The descendants of rotated groups do not use pins (see
+		 * resizeChildCells).
+		 */
+		Graph.prototype.getScaledDescendants = function(cell)
+		{
+			var model = this.getModel();
+			var result = [];
+			var stack = [[cell, false]];
+
+			while (stack.length > 0)
+			{
+				var item = stack.pop();
+				var rotated = item[1] || this.isRotatedGroupResize(item[0]);
+				var count = model.getChildCount(item[0]);
+				result.push(item[0]);
+
+				for (var i = 0; i < count; i++)
+				{
+					var child = model.getChildAt(item[0], i);
+					var pins = (rotated) ? null : this.getChildPins(child);
+
+					if (pins == null || ((pins.x == null || pins.x == 'scale') &&
+						(pins.y == null || pins.y == 'scale')))
+					{
+						stack.push([child, rotated]);
+					}
+				}
+			}
+
+			return result;
+		};
+
+		/**
+		 * Children with pinX or pinY in their style keep their distance to the
+		 * edges of their parent when the parent is resized with its children
+		 * (resizeChildCells: the handles, Width and Height of Arrange, the box
+		 * of several shapes), so that the parts of composite shapes stay in
+		 * place instead of scaling: left and right (top and bottom) keep the
+		 * distance to that edge and the size, both keeps the distances to both
+		 * edges (the size changes by the change of the parent; where the parent
+		 * shrinks below the indents, the child stays 1 wide, or as small as it
+		 * was, and the indents lost there do not come back), center keeps the
+		 * offset from the center and the size, and scale scales the position
+		 * and the size, also of children placed at a point of the parent
+		 * (relative geometry), which otherwise keep their size. Relative
+		 * children keep their point and get another offset. Without these
+		 * styles, or with another value, a child scales as before. On an axis
+		 * with a pin, the pin replaces the style keys movable=0, resizable=0,
+		 * resizeWidth and resizeHeight (which lock parts of templates against
+		 * the user); on an axis without a pin they apply as before. A child
+		 * that the user locked (Edit > Lock, locked=1) does not use its pins:
+		 * it is resized as before, so it keeps its place, and its size scales
+		 * only if its text wraps (see isCellResizable). With aspect=fixed and
+		 * one pin other than scale, the other axis keeps the proportions (its
+		 * position scales as before); with only scale pins, the size scales by
+		 * the smaller factor as without pins; with two other pins, aspect=fixed
+		 * is ignored. The keys of an axis without a pin win over aspect=fixed,
+		 * as in mxGraph.scaleCell. Turned children (a rotation that is not a
+		 * multiple of 180 degrees) and the children of rotated groups
+		 * (resizeRotatedGroupChildren) are resized as before: their box is
+		 * drawn turned, so a pin along the stored box would act on another
+		 * axis. The children of parents without a recursive resize are not
+		 * changed. Ctrl with the box of several shapes does not scale the
+		 * styles of children that keep their size with a pin (see
+		 * getScaledDescendants).
+		 */
+		var graphScaleCell = Graph.prototype.scaleCell;
+		Graph.prototype.scaleCell = function(cell, dx, dy, recurse)
+		{
+			var model = this.getModel();
+			var pins = (!(this.rotatedGroupResizeDepth > 0)) ? this.getChildPins(cell) : null;
+
+			// The parent still has its geometry from before the resize here
+			// (resizeChildCells runs before the new geometry is set)
+			var pgeo = (pins != null) ? model.getGeometry(model.getParent(cell)) : null;
+
+			if (pgeo == null)
+			{
+				graphScaleCell.apply(this, arguments);
+			}
+			else
+			{
+				var style = pins.style;
+				var px = pins.x;
+				var py = pins.y;
+				var geo0 = model.getGeometry(cell);
+				var geo = geo0.clone();
+				var rel = geo0.relative;
+				var off = (geo0.offset != null) ? geo0.offset : new mxPoint(0, 0);
+
+				if (rel && geo.offset == null)
+				{
+					geo.offset = new mxPoint(0, 0);
+				}
+
+				// The axes without a pin scale as before (relative geometries
+				// keep their point, offset and size)
+				geo.scale((px != null) ? 1 : dx, (py != null) ? 1 : dy, false);
+
+				// Position and size on an axis with a pin, for the position pos
+				// and the size of the child in the parent, the change d and the
+				// factor f of the parent. With both, a parent that shrinks below
+				// the indents leaves the child 1 wide (or as small as it was),
+				// so the indents lost there do not come back when it grows again
+				var pin = function(p, pos, size, d, f)
+				{
+					return (p == 'right' || p == 'bottom') ? [pos + d, size] :
+						((p == 'both') ? [pos, Math.max(Math.min(1, size), size + d)] :
+						((p == 'center') ? [pos + d / 2, size] :
+						((p == 'scale') ? [pos * f, size * f] : [pos, size])));
+				};
+
+				if (px != null)
+				{
+					var a = pin(px, (rel) ? geo0.x * pgeo.width + off.x : geo0.x,
+						geo0.width, pgeo.width * (dx - 1), dx);
+					geo.width = a[1];
+
+					if (rel)
+					{
+						geo.offset.x = a[0] - geo0.x * pgeo.width * dx;
+					}
+					else
+					{
+						geo.x = a[0];
+					}
+				}
+
+				if (py != null)
+				{
+					var b = pin(py, (rel) ? geo0.y * pgeo.height + off.y : geo0.y,
+						geo0.height, pgeo.height * (dy - 1), dy);
+					geo.height = b[1];
+
+					if (rel)
+					{
+						geo.offset.y = b[0] - geo0.y * pgeo.height * dy;
+					}
+					else
+					{
+						geo.y = b[0];
+					}
+				}
+
+				// aspect=fixed: with one pin other than scale, the other axis
+				// keeps the proportions; with no other pin, the size scales by
+				// the smaller factor of its axes as without pins (an axis
+				// without a pin of a relative geometry keeps its size, factor 1)
+				if (style[mxConstants.STYLE_ASPECT] == 'fixed' && geo0.width > 0 && geo0.height > 0)
+				{
+					var keepX = px != null && px != 'scale';
+					var keepY = py != null && py != 'scale';
+
+					if (keepX && !keepY)
+					{
+						geo.height = geo.width * geo0.height / geo0.width;
+					}
+					else if (keepY && !keepX)
+					{
+						geo.width = geo.height * geo0.width / geo0.height;
+					}
+					else if (!keepX && !keepY)
+					{
+						var f = Math.min((px != null || !rel) ? dx : 1, (py != null || !rel) ? dy : 1);
+						geo.width = geo0.width * f;
+						geo.height = geo0.height * f;
+					}
+				}
+
+				// resizeWidth and resizeHeight on the axes without a pin, after
+				// the proportions as in mxGraph.scaleCell (so they win over
+				// aspect=fixed, as resizable=0 below)
+				if (px == null && style[mxConstants.STYLE_RESIZE_WIDTH] == '1')
+				{
+					geo.width = geo0.width * dx;
+				}
+				else if (px == null && style[mxConstants.STYLE_RESIZE_WIDTH] == '0')
+				{
+					geo.width = geo0.width;
+				}
+
+				if (py == null && style[mxConstants.STYLE_RESIZE_HEIGHT] == '1')
+				{
+					geo.height = geo0.height * dy;
+				}
+				else if (py == null && style[mxConstants.STYLE_RESIZE_HEIGHT] == '0')
+				{
+					geo.height = geo0.height;
+				}
+
+				if (!this.isCellMovable(cell))
+				{
+					if (px == null)
+					{
+						geo.x = geo0.x;
+
+						if (rel)
+						{
+							geo.offset.x = off.x;
+						}
+					}
+
+					if (py == null)
+					{
+						geo.y = geo0.y;
+
+						if (rel)
+						{
+							geo.offset.y = off.y;
+						}
+					}
+				}
+
+				if (!this.isCellResizable(cell))
+				{
+					if (px == null)
+					{
+						geo.width = geo0.width;
+					}
+
+					if (py == null)
+					{
+						geo.height = geo0.height;
+					}
+				}
+
+				// cellResized takes only x, y, width and height of the new
+				// geometry, so a new offset of a relative child is stored first,
+				// with the size of before for the resize of its own children
+				if (rel && (geo.offset.x != off.x || geo.offset.y != off.y))
+				{
+					var tmp = geo0.clone();
+					tmp.offset = geo.offset.clone();
+					model.setGeometry(cell, tmp);
+				}
+
+				this.cellResized(cell, geo, true, recurse);
 			}
 		};
 
@@ -45684,8 +46028,10 @@ if (typeof mxVertexHandler !== 'undefined')
 		 * isRecursiveVertexResize). Vertices that cannot be resized only move,
 		 * transparentBounds groups with a layout move as a whole. If
 		 * scaleStyles is true, the font sizes, spacings and stroke widths of
-		 * the scaled cells and of the descendants that are scaled with them are
-		 * multiplied by the smaller factor (see scaleCellStyles). The changes
+		 * the scaled cells and of the descendants that are scaled with them
+		 * (not those that keep their size with a pin, see
+		 * getScaledDescendants) are multiplied by the smaller factor (see
+		 * scaleCellStyles). The changes
 		 * are made in one arrange (see beginArrange).
 		 */
 		Graph.prototype.scaleCellsToBounds = function(cells, bounds, newBounds, scaleStyles)
@@ -45772,7 +46118,7 @@ if (typeof mxVertexHandler !== 'undefined')
 
 						if (resizable && scaleStyles)
 						{
-							addStyled((recurse == 1) ? model.getDescendants(cell) : [cell]);
+							addStyled((recurse == 1) ? this.getScaledDescendants(cell) : [cell]);
 						}
 					}
 				}
@@ -46823,7 +47169,7 @@ if (typeof mxVertexHandler !== 'undefined')
 				var editBtn = document.createElement('a');
 				editBtn.className = 'geNoteEditBtn';
 				editBtn.setAttribute('title', mxResources.get(
-					'editNote', null, 'Edit Note'));
+					'editNote', null, 'Edit note'));
 
 				var img = document.createElement('img');
 				img.setAttribute('src', Editor.editImage);
@@ -56275,24 +56621,6 @@ if (typeof mxVertexHandler !== 'undefined')
 		};
 
 		/**
-		 * The selection border of a vertex is drawn over a casing in the colors
-		 * of the canvas (Graph.paintCasedRectangle).
-		 */
-		var vertexHandlerCreateSelectionShape = mxVertexHandler.prototype.createSelectionShape;
-		mxVertexHandler.prototype.createSelectionShape = function(bounds)
-		{
-			var shape = vertexHandlerCreateSelectionShape.apply(this, arguments);
-
-			if (shape != null && shape.constructor == mxRectangleShape &&
-				Graph.getCanvasPalette() != null)
-			{
-				shape.paintVertexShape = Graph.paintCasedRectangle;
-			}
-
-			return shape;
-		};
-
-		/**
 		 * The handles of vertices and connectors in the colors of the canvas
 		 * (Graph.setCanvasHandleImages), set before the handles are created.
 		 */
@@ -56453,6 +56781,23 @@ if (typeof mxVertexHandler !== 'undefined')
 			return this.graph.isResizeCentered(state.cell) !=
 				(mxEvent.isControlDown(me.getEvent()) ||
 				mxEvent.isMetaDown(me.getEvent()));
+		};
+
+		/**
+		 * Keeps the proportions of the cell for a resize with Shift or of a
+		 * cell with aspect=fixed (Constrain Proportions), but not for both:
+		 * Shift frees the proportions of a cell with aspect=fixed for the
+		 * resize, as Ctrl inverts resizeCentered (see isCenteredEvent), so
+		 * that the style can stay on. Where several selected shapes have one
+		 * box (multiSelectionHandles, eg. Simple and Fusion), the box keeps its
+		 * proportions with Shift (MultiSelectionHandler.isConstrainedEvent);
+		 * where each has its own handles (Classic), only the dragged shape is
+		 * resized, by this rule. Width and Height of Arrange keep aspect=fixed.
+		 */
+		mxVertexHandler.prototype.isConstrainedEvent = function(me)
+		{
+			return (this.state.style[mxConstants.STYLE_ASPECT] == 'fixed') !=
+				mxEvent.isShiftDown(me.getEvent());
 		};
 
 		/**
@@ -61294,7 +61639,8 @@ if (typeof mxVertexHandler !== 'undefined')
 		/**
 		 * Resizes a copy of the cell and its descendants in the offscreen graph
 		 * as the mouse up would (see mxVertexHandler.resizeCell) and returns
-		 * the resulting geometries of the descendants as a dictionary and the
+		 * the resulting geometries of the descendants as a dictionary, the
+		 * geometry of the cell in the coordinates of its parent and the
 		 * bounds of the cell in screen coordinates, or null if there is no
 		 * preview.
 		 */
@@ -61393,17 +61739,23 @@ if (typeof mxVertexHandler !== 'undefined')
 			}
 
 			var geo = tmp.model.getGeometry(clone);
+			var geometry = geo.clone();
+			geometry.x -= origin.x;
+			geometry.y -= origin.y;
 
-			return {geometries: geometries, bounds: new mxRectangle(
+			return {geometries: geometries, geometry: geometry, bounds: new mxRectangle(
 				(geo.x + tr.x) * s, (geo.y + tr.y) * s,
 				geo.width * s, geo.height * s)};
 		};
 
 		/**
-		 * Restores the states of the cell and its descendants from the model.
+		 * Restores the states of the cell and its descendants and of the added
+		 * cells of the live preview (see addPreviewGeometries) from the model.
 		 */
 		mxVertexHandler.prototype.resetChildPreview = function()
 		{
+			this.resetPreviewCells();
+
 			if (this.childPreviewShown)
 			{
 				this.childPreviewShown = false;
@@ -61488,8 +61840,121 @@ if (typeof mxVertexHandler !== 'undefined')
 			}
 		};
 
+		/**
+		 * Hook to add the geometries of other cells that the mouse up of a
+		 * resize changes, eg. the routes of connected edges, to the given
+		 * geometries of the live preview, which hold the geometry of the cell
+		 * for the current bounds and those of its previewed descendants (see
+		 * getChildPreview) and are not yet set as Graph.previewGeometries.
+		 * Returns the added cells, which the preview paints with the added
+		 * geometries and restores when it ends (see resetPreviewCells), or
+		 * null. This implementation returns null (as
+		 * Graph.MultiSelectionHandler.addPreviewGeometries).
+		 */
+		mxVertexHandler.prototype.addPreviewGeometries = function(geometries)
+		{
+			return null;
+		};
+
+		/**
+		 * Returns the geometry of the cell for the current bounds of the live
+		 * preview in the coordinates of its parent, as the mouse up resizes it
+		 * (see resizeCell and mxGraph.cellResized), or null. A relative
+		 * geometry, eg. of a port, keeps its fractions and takes the move of
+		 * the resize in its offset, if it has one. The given result of
+		 * getChildPreview may be null.
+		 */
+		mxVertexHandler.prototype.getPreviewGeometry = function(preview)
+		{
+			var geo = this.graph.getCellGeometry(this.state.cell);
+			var bounds = this.unscaledBounds;
+
+			if (geo == null)
+			{
+				return null;
+			}
+			else if (preview != null && preview.geometry != null)
+			{
+				return preview.geometry;
+			}
+			else if (bounds == null)
+			{
+				return null;
+			}
+
+			geo = geo.clone();
+
+			if (!geo.relative)
+			{
+				geo.x = bounds.x;
+				geo.y = bounds.y;
+			}
+			else if (geo.offset != null)
+			{
+				geo.offset = new mxPoint(geo.offset.x + bounds.x - geo.x,
+					geo.offset.y + bounds.y - geo.y);
+			}
+
+			geo.width = bounds.width;
+			geo.height = bounds.height;
+
+			return geo;
+		};
+
+		/**
+		 * Restores the states of the added cells of the live preview (see
+		 * addPreviewGeometries) from the model and redraws their handlers.
+		 */
+		mxVertexHandler.prototype.resetPreviewCells = function()
+		{
+			var cells = this.previewCells;
+			this.previewCells = null;
+
+			if (cells != null && cells.length > 0)
+			{
+				this.invalidatePreviewCells(cells);
+				this.graph.view.validate();
+				this.redrawPreviewCellHandlers(cells);
+			}
+		};
+
+		/**
+		 * Invalidates the given cells that have a state.
+		 */
+		mxVertexHandler.prototype.invalidatePreviewCells = function(cells)
+		{
+			var view = this.graph.view;
+
+			for (var i = 0; cells != null && i < cells.length; i++)
+			{
+				if (view.getState(cells[i]) != null)
+				{
+					view.invalidate(cells[i], true, true);
+				}
+			}
+		};
+
+		/**
+		 * Redraws the handlers of the given cells, eg. of selected edges.
+		 */
+		mxVertexHandler.prototype.redrawPreviewCellHandlers = function(cells)
+		{
+			var csh = this.graph.selectionCellsHandler;
+
+			for (var i = 0; cells != null && i < cells.length; i++)
+			{
+				var handler = csh.getHandler(cells[i]);
+
+				if (handler != null && handler != this)
+				{
+					handler.redraw();
+				}
+			}
+		};
+
 		// Gives the view the geometries of the resized copy while the base
-		// live preview validates the cell and its descendants
+		// live preview validates the cell and its descendants, and those of
+		// the other cells that the mouse up changes (see addPreviewGeometries)
 		var vertexHandlerUpdateLivePreviewChildren = mxVertexHandler.prototype.updateLivePreview;
 
 		mxVertexHandler.prototype.updateLivePreview = function(me)
@@ -61512,8 +61977,31 @@ if (typeof mxVertexHandler !== 'undefined')
 			if (preview != null)
 			{
 				this.bounds = preview.bounds;
-				this.graph.previewGeometries = preview.geometries;
 				this.childPreviewShown = true;
+			}
+
+			// The added cells of the last frame and of this one are painted
+			// again, those of the last only with the model (the base preview
+			// only validates the cell, its descendants and their edges)
+			var cell = this.state.cell;
+			var geometries = (preview != null) ? preview.geometries : new mxDictionary();
+			var geo = this.getPreviewGeometry(preview);
+			var cells = this.previewCells;
+			this.previewCells = null;
+
+			if (geo != null)
+			{
+				geometries.put(cell, geo);
+				this.previewCells = this.addPreviewGeometries(geometries);
+				geometries.remove(cell);
+			}
+
+			this.invalidatePreviewCells(cells);
+			this.invalidatePreviewCells(this.previewCells);
+
+			if (preview != null || this.previewCells != null)
+			{
+				this.graph.previewGeometries = geometries;
 
 				try
 				{
@@ -61528,6 +62016,9 @@ if (typeof mxVertexHandler !== 'undefined')
 			{
 				vertexHandlerUpdateLivePreviewChildren.apply(this, arguments);
 			}
+
+			this.redrawPreviewCellHandlers(cells);
+			this.redrawPreviewCellHandlers(this.previewCells);
 		};
 
 		// Restores the states before the resize is applied
@@ -62023,8 +62514,7 @@ if (typeof mxVertexHandler !== 'undefined')
 
 					var trash = img.cloneNode(true);
 					trash.setAttribute('src', Editor.trashImage);
-					trash.setAttribute('title', mxResources.get('removeIt',
-						[mxResources.get('link')]));
+					trash.setAttribute('title', mxResources.get('removeLink'));
 					trash.style.paddingLeft = '4px';
 					trash.style.marginLeft = '0';
 
@@ -62516,9 +63006,15 @@ if (typeof mxVertexHandler !== 'undefined')
 
 		/**
 		 * Distance in pixels between the box and the bounds of the cells.
-		 * Default is 6.
+		 * Default is 6. Shapes with a wide stroke get more (see getPadding).
 		 */
 		MultiSelectionHandler.prototype.padding = 6;
+
+		/**
+		 * Least distance in pixels between the box and the outline of a loose
+		 * shape (see Graph.getLooseOutlineOffset). Default is 2.
+		 */
+		MultiSelectionHandler.prototype.outlineDistance = 2;
 
 		/**
 		 * Specifies if the cells are resized in the preview. Default is true.
@@ -62545,6 +63041,47 @@ if (typeof mxVertexHandler !== 'undefined')
 		 * Index of the handle of the active gesture or null.
 		 */
 		MultiSelectionHandler.prototype.index = null;
+
+		/**
+		 * Specifies if the handles show only while the mouse is near one of
+		 * them (see isHoverReveal and revealDistance), so that a loose
+		 * multi-selection does not look like a group, which keeps the handles
+		 * of one shape (Kym, 15 December 2026: "looks grouped"), where the
+		 * graph allows it (Graph.isMultiSelectionHoverReveal). Default is
+		 * true.
+		 */
+		MultiSelectionHandler.prototype.hoverReveal = true;
+
+		/**
+		 * Distance in screen pixels between the mouse and the center of a
+		 * handle within which all handles and the solid line show (see
+		 * hoverReveal). The tolerance is the distance itself: 24 px reach
+		 * beyond the half size of a handle (9 px), so the handles appear
+		 * before the mouse is on one. Default is 24.
+		 */
+		MultiSelectionHandler.prototype.revealDistance = 24;
+
+		/**
+		 * Opacity in percent of the border while the handles are hidden (see
+		 * hoverReveal). Default is 35.
+		 */
+		MultiSelectionHandler.prototype.faintOpacity = 35;
+
+		/**
+		 * Specifies if the mouse is near a handle (see revealDistance).
+		 */
+		MultiSelectionHandler.prototype.handlesRevealed = false;
+
+		/**
+		 * Specifies if a touch or a pen was used on the graph, which has no
+		 * hover, so the handles show from then on (see isHoverReveal).
+		 */
+		MultiSelectionHandler.prototype.touched = false;
+
+		/**
+		 * Media query list for devices whose main pointer is coarse (touch).
+		 */
+		MultiSelectionHandler.prototype.coarseQuery = null;
 
 		/**
 		 * Sets the cells of the box.
@@ -62709,12 +63246,45 @@ if (typeof mxVertexHandler !== 'undefined')
 		};
 
 		/**
+		 * Returns the distance in pixels between the box and the bounds of
+		 * the cells: padding, or more where a vertex has a wide stroke, so
+		 * that the box stays outlineDistance outside the outline of each
+		 * loose shape (Graph.getLooseOutlineOffset, which is outside the
+		 * painted stroke and its mitered tips; for a rotated vertex as far as the corners of its rotated
+		 * outline reach) and its casing (Graph.paintCasedRectangle) never
+		 * covers the stroke of a selected shape. Only where the shapes have
+		 * these outlines (Graph.isMultiSelectionHoverReveal: Fusion and
+		 * Simple); Classic, Sketch, Minimal and Atlas keep padding.
+		 */
+		MultiSelectionHandler.prototype.getPadding = function()
+		{
+			var p = this.padding;
+			var loose = this.graph.isMultiSelectionHoverReveal != null &&
+				this.graph.isMultiSelectionHoverReveal();
+
+			for (var i = 0; loose && i < this.cells.length; i++)
+			{
+				var state = this.graph.view.getState(this.cells[i]);
+
+				if (state != null && this.graph.model.isVertex(state.cell))
+				{
+					var alpha = mxUtils.toRadians(this.graph.getMultiSelectionRotation(state.style));
+					var f = Math.abs(Math.cos(alpha)) + Math.abs(Math.sin(alpha));
+					p = Math.max(p, Math.max.apply(null, Graph.getLooseOutlineOffset(state)) * f +
+						this.outlineDistance);
+				}
+			}
+
+			return p;
+		};
+
+		/**
 		 * Returns the box in screen coordinates for the given bounds of the
-		 * cells (see padding).
+		 * cells (see getPadding, kept from the last redraw during a gesture).
 		 */
 		MultiSelectionHandler.prototype.getBox = function(bounds)
 		{
-			var p = this.padding;
+			var p = (this.cellPadding != null) ? this.cellPadding : this.padding;
 
 			return new mxRectangle(Math.round(bounds.x - p), Math.round(bounds.y - p),
 				Math.round(bounds.width + 2 * p), Math.round(bounds.height + 2 * p));
@@ -62741,6 +63311,7 @@ if (typeof mxVertexHandler !== 'undefined')
 			if (this.index == null)
 			{
 				this.bounds = this.getBounds();
+				this.cellPadding = this.getPadding();
 
 				if (this.bounds != null)
 				{
@@ -62796,27 +63367,103 @@ if (typeof mxVertexHandler !== 'undefined')
 		};
 
 		/**
+		 * Returns true if the handles show only while the mouse is near one of
+		 * them (see hoverReveal). This is false after a touch or a pen on the
+		 * graph and on devices whose main pointer is coarse (touch), where
+		 * the handles always show.
+		 */
+		MultiSelectionHandler.prototype.isHoverReveal = function()
+		{
+			if (this.coarseQuery == null && window.matchMedia != null)
+			{
+				this.coarseQuery = window.matchMedia('(pointer: coarse)');
+			}
+
+			return this.hoverReveal && this.graph.isMultiSelectionHoverReveal() && !this.touched &&
+				(this.coarseQuery == null || !this.coarseQuery.matches);
+		};
+
+		/**
+		 * Returns true if the handles and the solid border are shown: during a
+		 * gesture, while the mouse is near a handle and if the handles do not
+		 * wait for the mouse (see isHoverReveal).
+		 */
+		MultiSelectionHandler.prototype.isHandlesRevealed = function()
+		{
+			return this.index != null || this.handlesRevealed || !this.isHoverReveal();
+		};
+
+		/**
+		 * Returns true if the given point in screen coordinates is within
+		 * revealDistance of the center of a handle or the rotation handle.
+		 */
+		MultiSelectionHandler.prototype.isNearHandle = function(x, y)
+		{
+			var shapes = this.sizers.concat([this.rotationShape]);
+			var d = this.revealDistance;
+
+			for (var i = 0; i < shapes.length; i++)
+			{
+				var b = shapes[i].bounds;
+
+				if (b != null && Math.abs(b.getCenterX() - x) <= d &&
+					Math.abs(b.getCenterY() - y) <= d)
+				{
+					return true;
+				}
+			}
+
+			return false;
+		};
+
+		/**
+		 * Shows the handles if the given mouse event is near one of them and
+		 * hides them if it is not (see hoverReveal). A touch or a pen shows
+		 * them from then on.
+		 */
+		MultiSelectionHandler.prototype.updateReveal = function(me)
+		{
+			var revealed = this.isHandlesRevealed();
+
+			if (!mxEvent.isMouseEvent(me.getEvent()))
+			{
+				this.touched = true;
+			}
+
+			this.handlesRevealed = this.isNearHandle(me.getGraphX(), me.getGraphY());
+
+			if (revealed != this.isHandlesRevealed())
+			{
+				this.updateVisibility();
+			}
+		};
+
+		/**
 		 * Shows or hides the border and the handles. During a gesture only
 		 * the active handle is shown, and the corner handles are hidden if the
-		 * box is too small for them (see mxVertexHandler.manageSizers).
+		 * box is too small for them (see mxVertexHandler.manageSizers). With
+		 * the mouse away from the handles the border is faint and the handles
+		 * are hidden (see isHandlesRevealed).
 		 */
 		MultiSelectionHandler.prototype.updateVisibility = function()
 		{
 			var visible = this.visible && this.bounds != null;
+			var revealed = this.isHandlesRevealed();
 			var box = this.border.bounds;
 			var size = 2 * this.sizers[0].bounds.width;
 			var small = box == null || box.width < size || box.height < size;
 
 			this.border.node.style.display = (visible) ? '' : 'none';
+			this.border.node.style.opacity = (revealed) ? '' : String(this.faintOpacity / 100);
 
 			for (var i = 0; i < this.sizers.length; i++)
 			{
-				this.sizers[i].node.style.display = (visible && ((this.index == null) ?
+				this.sizers[i].node.style.display = (visible && revealed && ((this.index == null) ?
 					(!small || i == 1 || i == 3 || i == 4 || i == 6) :
 					this.index == i)) ? '' : 'none';
 			}
 
-			this.rotationShape.node.style.display = (visible && (this.index == null ||
+			this.rotationShape.node.style.display = (visible && revealed && (this.index == null ||
 				this.index == mxEvent.ROTATION_HANDLE)) ? '' : 'none';
 		};
 
@@ -62946,6 +63593,8 @@ if (typeof mxVertexHandler !== 'undefined')
 				(!mxEvent.isAltDown(evt) || !mxEvent.isShiftDown(evt)) &&
 				(!mxEvent.isMouseEvent(evt) || mxEvent.isLeftMouseButton(evt)))
 			{
+				// A touch or a pen has no hover that showed the handles
+				this.updateReveal(me);
 				var index = this.getHandleForEvent(me);
 
 				if (index != null)
@@ -63030,11 +63679,19 @@ if (typeof mxVertexHandler !== 'undefined')
 
 				me.consume();
 			}
-			// Disables the connect highlight over the handles
-			else if (!this.graph.isMouseDown && this.visible &&
-				this.getHandleForEvent(me) != null)
+			else
 			{
-				me.consume(false);
+				if (!this.graph.isMouseDown && this.visible)
+				{
+					this.updateReveal(me);
+				}
+
+				// Disables the connect highlight over the handles
+				if (!this.graph.isMouseDown && this.visible &&
+					this.getHandleForEvent(me) != null)
+				{
+					me.consume(false);
+				}
 			}
 		};
 
@@ -63803,6 +64460,377 @@ if (typeof mxVertexHandler !== 'undefined')
 		};
 
 		/**
+		 * Clear screen pixels between the outside of the stroke of a loose
+		 * shape of a multi-selection and its outline (see
+		 * mxVertexHandler.isLooseOutline). Default is 2.
+		 */
+		Graph.looseOutlineSpacing = 2;
+
+		/**
+		 * Returns the points in the coordinates of the given path element
+		 * (M, L, Q, C and Z, as mxSvgCanvas2D writes them) where its painted
+		 * stroke reaches furthest from its geometry: the tips of its mitered
+		 * joins (stroke-linejoin miter, miter-clip or arcs, within
+		 * stroke-miterlimit), such as the acute tips of a rhombus with a wide
+		 * stroke. Curves join along the tangents at their ends. Empty for an
+		 * element without a visible stroke, with round or bevel joins, or with
+		 * other commands. Cached on the element for its path and stroke.
+		 */
+		Graph.getStrokeTips = function(node)
+		{
+			var d = node.getAttribute('d');
+			var stroke = node.getAttribute('stroke');
+			var join = node.getAttribute('stroke-linejoin') || 'miter';
+			var key = [d, stroke, node.getAttribute('stroke-width'), join,
+				node.getAttribute('stroke-miterlimit'), node.getAttribute('visibility')].join('|');
+
+			if (node.strokeTips != null && node.strokeTips.key == key)
+			{
+				return node.strokeTips.tips;
+			}
+
+			var tips = [];
+			var tokens = (d != null) ? d.match(/[A-Za-z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g) : null;
+
+			if (tokens != null && stroke != null && stroke != 'none' && stroke != 'transparent' &&
+				node.getAttribute('visibility') != 'hidden' && (join == 'miter' ||
+				join == 'miter-clip' || join == 'arcs'))
+			{
+				var hw = parseFloat(node.getAttribute('stroke-width') || 1) / 2;
+				var limit = parseFloat(node.getAttribute('stroke-miterlimit') || 4);
+				var clip = join != 'miter';
+				var unit = function(dx, dy)
+				{
+					var l = Math.sqrt(dx * dx + dy * dy);
+
+					return (l > 1e-6) ? [dx / l, dy / l] : null;
+				};
+
+				// The tip of the join at x, y from the direction a into the
+				// direction b: 1 / cos of half the turn times half of the
+				// stroke along the bisector outside the turn
+				var addTip = function(x, y, a, b)
+				{
+					var c = a[0] * b[0] + a[1] * b[1];
+					var u = unit(a[0] - b[0], a[1] - b[1]);
+
+					if (u != null && c > -0.999999)
+					{
+						var r = 1 / Math.sqrt((1 + c) / 2);
+
+						if (r <= limit || clip)
+						{
+							r = Math.min(r, limit) * hw;
+							tips.push(new mxPoint(x + u[0] * r, y + u[1] * r));
+						}
+					}
+				};
+
+				// Joins the segments [x0, y0, x1, y1, start direction, end
+				// direction] of a subpath, closed or open
+				var joinSegments = function(segs, closed)
+				{
+					for (var i = 0; i < segs.length - ((closed) ? 0 : 1); i++)
+					{
+						var next = segs[(i + 1) % segs.length];
+						addTip(segs[i][2], segs[i][3], segs[i][5], next[4]);
+					}
+				};
+
+				var segs = [];
+				var start = null;
+				var cur = null;
+				var cmd = null;
+				var n = [];
+				var valid = true;
+
+				var add = function(x1, y1, c0, c1)
+				{
+					var line = unit(x1 - cur[0], y1 - cur[1]);
+					var a = unit(c0[0] - cur[0], c0[1] - cur[1]) || line;
+					var b = unit(x1 - c1[0], y1 - c1[1]) || line;
+
+					if (a != null && b != null)
+					{
+						segs.push([cur[0], cur[1], x1, y1, a, b]);
+					}
+
+					cur = [x1, y1];
+				};
+
+				for (var i = 0; i < tokens.length && valid; i++)
+				{
+					var t = tokens[i];
+
+					if (/[A-Za-z]/.test(t))
+					{
+						cmd = t;
+						n = [];
+
+						if (cmd == 'Z' && cur != null && start != null)
+						{
+							add(start[0], start[1], start, cur);
+							joinSegments(segs, true);
+							segs = [];
+							cur = start;
+						}
+						else if ('MLQC'.indexOf(cmd) < 0)
+						{
+							valid = cmd == 'Z';
+						}
+					}
+					else if (cmd != null)
+					{
+						n.push(parseFloat(t));
+						var count = (cmd == 'Q') ? 4 : ((cmd == 'C') ? 6 : 2);
+
+						if (n.length == count)
+						{
+							if (cmd == 'M')
+							{
+								joinSegments(segs, false);
+								segs = [];
+								start = [n[0], n[1]];
+								cur = start;
+								cmd = 'L';
+							}
+							else if (cur == null)
+							{
+								valid = false;
+							}
+							else if (cmd == 'L')
+							{
+								add(n[0], n[1], [n[0], n[1]], cur);
+							}
+							else if (cmd == 'Q')
+							{
+								add(n[2], n[3], [n[0], n[1]], [n[0], n[1]]);
+							}
+							else
+							{
+								add(n[4], n[5], [n[0], n[1]], [n[2], n[3]]);
+							}
+
+							n = [];
+						}
+					}
+				}
+
+				if (valid)
+				{
+					joinSegments(segs, false);
+				}
+				else
+				{
+					tips = [];
+				}
+			}
+
+			node.strokeTips = {key: key, tips: tips};
+
+			return tips;
+		};
+
+		/**
+		 * Returns the matrix from the coordinates of the given SVG element to
+		 * those of the content of the given ancestor in the same svg element,
+		 * or null if it is not inside that ancestor: the transform attributes
+		 * of the element and of its parents below the ancestor. Unlike getCTM,
+		 * this does not need the layout of the page, which getCTM computes
+		 * again after every change of the page. KNOWN: Ignores CSS transforms,
+		 * which the shapes in the panes of the view do not have.
+		 */
+		Graph.getTransformMatrix = function(node, ancestor)
+		{
+			var matrix = node.ownerSVGElement.createSVGMatrix();
+
+			while (node != null && node != ancestor)
+			{
+				var list = (node.transform != null) ? node.transform.baseVal : null;
+
+				for (var i = (list != null) ? list.numberOfItems - 1 : -1; i >= 0; i--)
+				{
+					matrix = list.getItem(i).matrix.multiply(matrix);
+				}
+
+				node = node.parentNode;
+			}
+
+			return (node != null) ? matrix : null;
+		};
+
+		/**
+		 * Returns how far in screen pixels the painted stroke of the shape of
+		 * the given state of a vertex reaches beyond each side of its bounds,
+		 * in the frame of its rotation, as [top, right, bottom, left]: half of
+		 * its scaled stroke width, or as far as the tips of the mitered joins
+		 * of its paths reach (Graph.getStrokeTips; Codex on #2414: the acute
+		 * tips of a rhombus of 2:1 with a stroke of 12 reach 13.4 px beyond
+		 * its bounds), without the offset by which the shape is painted to
+		 * keep its stroke sharp (Graph.getStrokeScreenOffset). Tolerance:
+		 * curves are taken as within half of the stroke of their bounds; rect
+		 * and ellipse elements have no mitered tips beyond half of the stroke.
+		 * This runs before the outline of each selected shape is written, so
+		 * it must not read anything that needs the layout of the page (release
+		 * test of 33.0.5, F1: one layout for each shape with a path).
+		 */
+		Graph.getStrokeExtent = function(state)
+		{
+			var sw = parseFloat(mxUtils.getValue(state.style, mxConstants.STYLE_STROKEWIDTH, 1));
+			var hw = ((isFinite(sw)) ? Math.max(0, sw) : 1) * state.view.scale / 2;
+			var result = [hw, hw, hw, hw];
+			var node = (state.shape != null) ? state.shape.node : null;
+			// The parent of all panes, whose coordinates are those of the
+			// overlay pane with the outlines, which has no transform
+			var canvas = state.view.getCanvas();
+			var svg = (canvas != null) ? canvas.ownerSVGElement : null;
+
+			if (node != null && node.getElementsByTagName != null && svg != null)
+			{
+				var paths = node.getElementsByTagName('path');
+				var alpha = -mxUtils.toRadians(Number(state.style[mxConstants.STYLE_ROTATION] || '0'));
+				var cos = Math.cos(alpha);
+				var sin = Math.sin(alpha);
+				var ct = new mxPoint(state.getCenterX(), state.getCenterY());
+
+				for (var i = 0; i < paths.length; i++)
+				{
+					// Not the SVG in an HTML label that the shape paints, with
+					// its own coordinates and any number of transforms from the
+					// file (lifelineMirror=1)
+					var tips = (paths[i].ownerSVGElement == svg) ? Graph.getStrokeTips(paths[i]) : [];
+					var m = (tips.length > 0) ? Graph.getTransformMatrix(paths[i], canvas) : null;
+
+					if (m != null)
+					{
+						var off = Graph.getStrokeScreenOffset(state);
+
+						for (var j = 0; j < tips.length; j++)
+						{
+							var p = new mxPoint(m.a * tips[j].x + m.c * tips[j].y + m.e - off,
+								m.b * tips[j].x + m.d * tips[j].y + m.f - off);
+
+							if (alpha != 0)
+							{
+								p = mxUtils.getRotatedPoint(p, cos, sin, ct);
+							}
+
+							result[0] = Math.max(result[0], state.y - p.y);
+							result[1] = Math.max(result[1], p.x - state.x - state.width);
+							result[2] = Math.max(result[2], p.y - state.y - state.height);
+							result[3] = Math.max(result[3], state.x - p.x);
+						}
+					}
+				}
+			}
+
+			return result;
+		};
+
+		/**
+		 * Returns the offset in screen pixels by which the shape of the given
+		 * state of a vertex is painted right of and below its bounds to keep
+		 * its stroke sharp: half a pixel for an odd stroke width, else 0
+		 * (mxShape.updateSvgScreenOffset).
+		 */
+		Graph.getStrokeScreenOffset = function(state)
+		{
+			var shape = state.shape;
+			var off = (shape != null && shape.svgScreenOffset != null) ? shape.svgScreenOffset : 0;
+
+			return (off != 0 && shape.isModelCoordinates != null && shape.isModelCoordinates()) ?
+				off * state.view.scale : off;
+		};
+
+		/**
+		 * Returns the distances in screen pixels between the bounds of the
+		 * given state of a vertex and the bounds of its outline (a line of 1)
+		 * as a loose shape of a multi-selection, as [top, right, bottom,
+		 * left]: looseOutlineSpacing clear outside its painted stroke
+		 * (Graph.getStrokeExtent, the larger of the two opposite sides, so
+		 * that the outline keeps the center of the shape for its rotation), so
+		 * that the outline never covers the stroke of the shape (the driver,
+		 * 18 December 2026). Rounded up to whole pixels, so that the line stays
+		 * sharp on whole bounds (half a pixel off, it would be spread over two
+		 * columns at half its color, too faint on the dark canvas): the clear
+		 * space is looseOutlineSpacing to one pixel more on every side. The
+		 * line is painted half a pixel right of and below its bounds, as the
+		 * stroke of a shape with an odd stroke width is, but not one with an
+		 * even stroke width (Graph.getStrokeScreenOffset): so the left and top
+		 * sides of the outline of such a shape are a pixel further from its
+		 * bounds than the right and bottom ones (with the same distance on
+		 * every side, the outline of a rhombus with a stroke of 12 was 1.6 px
+		 * clear of its left tip and 2.6 px of its right tip).
+		 */
+		Graph.getLooseOutlineOffset = function(state)
+		{
+			var e = Graph.getStrokeExtent(state);
+			var v = Math.max(e[0], e[2]);
+			var h = Math.max(e[1], e[3]);
+			var s = Graph.getStrokeScreenOffset(state);
+			var d = Graph.looseOutlineSpacing;
+
+			// The line of 1 at x covers the pixels from x to x + 1; the stroke
+			// reaches v - s or h - s beyond the top or left of the bounds and
+			// v + s or h + s beyond the bottom or right
+			return [Math.ceil(d + 1 + v - s), Math.ceil(d + h + s),
+				Math.ceil(d + v + s), Math.ceil(d + 1 + h - s)];
+		};
+
+		/**
+		 * Most tests of points on the painted strokes of other shapes for the
+		 * gaps of the outlines of loose shapes (see
+		 * mxVertexHandler.getLooseOutlineGaps) of all outlines painted in one
+		 * run of the script together (see Graph.prototype.getLooseOutlineHits).
+		 * Default is 20000.
+		 */
+		Graph.looseOutlineHitBudget = 20000;
+
+		/**
+		 * Most milliseconds for the gaps of the outlines of loose shapes of all
+		 * outlines painted in one run of the script together, next to
+		 * Graph.looseOutlineHitBudget: each outline looks for the strokes near
+		 * it among all selected shapes (3 s for 4,000 without a limit), and
+		 * one test of a point goes through all dashes of a stroke (0.15 ms
+		 * for a container of 3,000 x 2,000 px, 3 s for all tests). Default is
+		 * 50.
+		 */
+		Graph.looseOutlineTime = 50;
+
+		/**
+		 * Returns the tests and the milliseconds left for the gaps of the
+		 * outlines of loose shapes (see mxVertexHandler.getLooseOutlineGaps) in
+		 * the script that runs now, as {left: n, time: ms}:
+		 * Graph.looseOutlineHitBudget and Graph.looseOutlineTime for all
+		 * outlines that a selection, a zoom step, an edit or a redraw of the
+		 * live preview of the box paints, each in one run of the script with
+		 * all its refreshes (Claude on #2414: with a budget for each outline,
+		 * up to maxHandlers budgets ran on every refresh of a selection of
+		 * shapes close together). A microtask after that run starts the next
+		 * budget.
+		 */
+		Graph.prototype.getLooseOutlineHits = function()
+		{
+			var hits = this.looseOutlineHits;
+
+			if (hits == null)
+			{
+				hits = {left: Graph.looseOutlineHitBudget, time: Graph.looseOutlineTime};
+				this.looseOutlineHits = hits;
+
+				Promise.resolve().then(mxUtils.bind(this, function()
+				{
+					if (this.looseOutlineHits == hits)
+					{
+						this.looseOutlineHits = null;
+					}
+				}));
+			}
+
+			return hits;
+		};
+
+		/**
 		 * Creates, updates or destroys the box for the cells of a
 		 * multi-selection (see Graph.getMultiSelectionCells). The box of an
 		 * active gesture is kept.
@@ -64000,7 +65028,19 @@ if (typeof mxVertexHandler !== 'undefined')
 				this.multiSelectionHandled = this.isMultiSelectionHandled();
 			}
 
-			vertexHandlerRefreshMultiSelection.apply(this, arguments);
+			// The outline of a loose shape is painted here with its bounds of
+			// before and again in redraw, which follows: only that one needs
+			// the gaps (see getLooseOutlineGaps)
+			this.refreshing = true;
+
+			try
+			{
+				vertexHandlerRefreshMultiSelection.apply(this, arguments);
+			}
+			finally
+			{
+				this.refreshing = false;
+			}
 		};
 
 		/**
@@ -64020,6 +65060,421 @@ if (typeof mxVertexHandler !== 'undefined')
 			{
 				return vertexHandlerCreateSizersMultiSelection.apply(this, arguments);
 			}
+		};
+
+		/**
+		 * Returns true if the selection border of this vertex is the outline
+		 * of a loose shape of a multi-selection: the box replaces its handles
+		 * (see isMultiSelectionHandled) and is the faint frame of a loose
+		 * selection (Graph.isMultiSelectionHoverReveal: Fusion and Simple).
+		 * Kym's Nr. 11 of 15 December 2026 asks that each loose shape keeps
+		 * an outline without handles; the driver, 18 December 2026: the
+		 * dashed outline on the stroke made the shapes look like placeholders,
+		 * so the outline is a solid line outside the stroke and only the
+		 * frame is dashed. Classic, Sketch, Minimal and Atlas keep the dashed
+		 * borders of a configured box on the bounds.
+		 */
+		mxVertexHandler.prototype.isLooseOutline = function()
+		{
+			return this.multiSelectionHandled == true && this.graph.isMultiSelectionHoverReveal != null &&
+				this.graph.isMultiSelectionHoverReveal();
+		};
+
+		/**
+		 * The outline of a loose shape is solid (see isLooseOutline).
+		 */
+		var vertexHandlerIsSelectionDashedLoose = mxVertexHandler.prototype.isSelectionDashed;
+		mxVertexHandler.prototype.isSelectionDashed = function()
+		{
+			return !this.isLooseOutline() && vertexHandlerIsSelectionDashedLoose.apply(this, arguments);
+		};
+
+		/**
+		 * The outline of a loose shape is outside its painted stroke, at
+		 * Graph.getLooseOutlineOffset (see isLooseOutline).
+		 */
+		var vertexHandlerGetSelectionBorderBoundsLoose = mxVertexHandler.prototype.getSelectionBorderBounds;
+		mxVertexHandler.prototype.getSelectionBorderBounds = function()
+		{
+			var bounds = vertexHandlerGetSelectionBorderBoundsLoose.apply(this, arguments);
+
+			if (this.isLooseOutline())
+			{
+				var o = Graph.getLooseOutlineOffset(this.state);
+				bounds = new mxRectangle(bounds.x - o[3], bounds.y - o[0],
+					bounds.width + o[1] + o[3], bounds.height + o[0] + o[2]);
+			}
+
+			return bounds;
+		};
+
+		/**
+		 * Returns the parts of the outline of this loose shape (see
+		 * isLooseOutline) that lie on the painted stroke of another selected
+		 * shape, as gaps [from, to] in pixels along the outline of the given
+		 * shape with the given bounds, clockwise from its top left corner
+		 * (Codex on #2414: of two shapes 3 px apart, the outline of each lay
+		 * on the facing stroke of the other and hid it). Tests the middle and
+		 * both edges of the line of 1 in the middle of each pixel along the
+		 * outline with isPointInStroke of the strokes of the other vertices of
+		 * the multi-selection whose painted bounds reach the outline, and
+		 * widens each gap by 1 px on both ends against the anti-aliasing.
+		 * Skips the pixels outside all of these bounds, so that the length of
+		 * the outline does not matter (a width of 1e12 in a file).
+		 * Tolerance: a stroke narrower than 1 px between two tested pixels can
+		 * be missed, and the tests stop after the budget or the time of the
+		 * running script for all outlines together (see
+		 * Graph.prototype.getLooseOutlineHits), which leaves the rest of the
+		 * outlines whole until a later paint. The gaps of a whole outline are
+		 * kept for the next paint while the outline, the elements of the
+		 * strokes it was tested against (a repainted shape has new ones) and
+		 * their bounds and transforms stay the same, so that a refresh that
+		 * moves nothing tests nothing again. This is checked in the first
+		 * half of the time only, so that each paint gets to outlines without
+		 * gaps (Claude on #2464). After it, the gaps are kept while the
+		 * outline itself stays the same and the shapes that it was tested
+		 * against are still selected and not repainted, which needs no look
+		 * at the other selected shapes: so no outline keeps a gap for a shape
+		 * that was moved away or deselected (Claude on #2471), but in a
+		 * selection of many hundreds of shapes it can lie on the stroke of a
+		 * shape next to it that was moved there or selected alone. An outline
+		 * that needs more than the tests or the time of one run (next to long
+		 * dashed strokes) stays whole in part, as do those after it.
+		 */
+		mxVertexHandler.prototype.getLooseOutlineGaps = function(shape, x, y, w, h)
+		{
+			var cellsHandler = this.graph.selectionCellsHandler;
+			var box = (cellsHandler != null) ? cellsHandler.multiSelectionHandler : null;
+			var hits = this.graph.getLooseOutlineHits();
+			var gaps = [];
+
+			if (this.refreshing || box == null || box.cells == null || shape.node == null ||
+				shape.node.getCTM == null || w <= 0 || h <= 0)
+			{
+				return gaps;
+			}
+
+			var same = function(a, b)
+			{
+				if (a.length != b.length)
+				{
+					return false;
+				}
+
+				for (var i = 0; i < a.length; i++)
+				{
+					if (a[i] !== b[i])
+					{
+						return false;
+					}
+				}
+
+				return true;
+			};
+
+			var rotation = shape.rotation || 0;
+			var key = [x, y, w, h, rotation];
+			var cached = this.looseOutlineGaps;
+			var end = performance.now() + hits.time;
+
+			// A repainted shape has new elements
+			if (cached != null && hits.time < Graph.looseOutlineTime / 2 &&
+				same(cached.key.slice(0, key.length), key) && cached.near.every(function(other)
+				{
+					return box.dict.get(other.cell) && other.node.isConnected;
+				}))
+			{
+				hits.time = end - performance.now();
+
+				return cached.gaps;
+			}
+			else if (hits.time <= 0)
+			{
+				return gaps;
+			}
+
+			var rect = new mxRectangle(x, y, w, h);
+			var outline = mxUtils.getBoundingBox(rect, rotation) || rect;
+			outline.grow(1);
+			var others = [];
+			var refs = [];
+			var near = [];
+			var ctm = null;
+
+			for (var i = 0; i < box.cells.length; i++)
+			{
+				var state = this.graph.view.getState(box.cells[i]);
+
+				if (state != null && state != this.state && this.graph.model.isVertex(state.cell) &&
+					state.shape != null && state.shape.node != null)
+				{
+					var bbox = mxUtils.getBoundingBox(state, Number(state.style[mxConstants.STYLE_ROTATION] || '0')) ||
+						mxRectangle.fromRectangle(state);
+					var sw = parseFloat(mxUtils.getValue(state.style, mxConstants.STYLE_STROKEWIDTH, 1));
+					var reach = mxRectangle.fromRectangle(bbox);
+
+					// Quick test with mitered tips of up to 10 half strokes
+					// (the miter limit of mxAbstractCanvas2D), then exact
+					reach.grow(((isFinite(sw)) ? Math.max(0, sw) : 1) * state.view.scale * 5 + 1);
+
+					if (mxUtils.intersects(reach, outline))
+					{
+						bbox.grow(Math.max.apply(null, Graph.getStrokeExtent(state)) + 1);
+					}
+
+					if (mxUtils.intersects(reach, outline) && mxUtils.intersects(bbox, outline) &&
+						performance.now() < end)
+					{
+						ctm = ctm || shape.node.getCTM();
+						var nodes = state.shape.node.querySelectorAll('path,rect,ellipse,line,polyline,polygon');
+						var elts = [];
+
+						for (var j = 0; j < nodes.length; j++)
+						{
+							var stroke = nodes[j].getAttribute('stroke');
+							var ectm = (ctm != null && nodes[j].isPointInStroke != null) ? nodes[j].getCTM() : null;
+
+							if (ectm != null && stroke != null && stroke != 'none' && stroke != 'transparent' &&
+								nodes[j].getAttribute('visibility') != 'hidden')
+							{
+								elts.push({node: nodes[j], m: ectm.inverse().multiply(ctm),
+									pt: nodes[j].ownerSVGElement.createSVGPoint()});
+							}
+						}
+
+						if (elts.length > 0)
+						{
+							others.push({bbox: bbox, elts: elts});
+							near.push({cell: state.cell, node: elts[0].node});
+							key.push(bbox.x, bbox.y, bbox.width, bbox.height);
+
+							for (var j = 0; j < elts.length; j++)
+							{
+								var m = elts[j].m;
+								refs.push(elts[j].node);
+								key.push(m.a, m.b, m.c, m.d, m.e, m.f);
+							}
+						}
+					}
+				}
+			}
+
+			if (cached != null && same(cached.key, key) && same(cached.refs, refs))
+			{
+				hits.time = end - performance.now();
+
+				return cached.gaps;
+			}
+
+			if (others.length > 0)
+			{
+				var budget = hits.left;
+				var len = 2 * (w + h);
+				var count = Math.max(1, Math.round(len));
+				var step = len / count;
+				var alpha = mxUtils.toRadians(rotation);
+				var cos = Math.cos(alpha);
+				var sin = Math.sin(alpha);
+				var ct = new mxPoint(x + w / 2, y + h / 2);
+
+				var hit = function(elt, px, py)
+				{
+					if (budget <= 0 || performance.now() >= end)
+					{
+						return false;
+					}
+
+					budget--;
+					var qx = elt.m.a * px + elt.m.c * py + elt.m.e;
+					var qy = elt.m.b * px + elt.m.d * py + elt.m.f;
+
+					// An SVG point refuses numbers beyond a float with an error
+					if (!isFinite(Math.fround(qx)) || !isFinite(Math.fround(qy)))
+					{
+						return false;
+					}
+
+					elt.pt.x = qx;
+					elt.pt.y = qy;
+
+					return elt.node.isPointInStroke(elt.pt);
+				};
+
+				for (var i = 0; i < count && budget > 0 && performance.now() < end;)
+				{
+					var t = (i + 0.5) * step;
+					var p = Graph.getRectanglePerimeterPoint(x, y, w, h, t);
+					var n = new mxPoint(p.nx, p.ny);
+					var c = (rotation != 0) ? mxUtils.getRotatedPoint(p, cos, sin, ct) : p;
+					n = (rotation != 0) ? mxUtils.getRotatedPoint(n, cos, sin) : n;
+					var hidden = false;
+					var away = Infinity;
+
+					for (var j = 0; j < others.length && !hidden && budget > 0; j++)
+					{
+						// Distance from the bounds along the x- or y-axis, which
+						// is at most the length of the way there, 0 or less inside
+						var b = others[j].bbox;
+						var d = Math.max(b.x - c.x, c.x - (b.x + b.width),
+							b.y - c.y, c.y - (b.y + b.height));
+						away = Math.min(away, d);
+
+						if (d <= 0)
+						{
+							for (var k = 0; k < others[j].elts.length && !hidden; k++)
+							{
+								var elt = others[j].elts[k];
+								hidden = hit(elt, c.x, c.y) || hit(elt, c.x + n.x / 2, c.y + n.y / 2) ||
+									hit(elt, c.x - n.x / 2, c.y - n.y / 2);
+							}
+						}
+					}
+
+					if (hidden)
+					{
+						var from = i * step - 1;
+						var to = (i + 1) * step + 1;
+
+						if (gaps.length > 0 && from <= gaps[gaps.length - 1][1])
+						{
+							gaps[gaps.length - 1][1] = to;
+						}
+						else
+						{
+							gaps.push([from, to]);
+						}
+					}
+
+					// Skips the pixels that are outside all of the bounds
+					i += Math.max(1, Math.floor(away / step));
+				}
+
+				hits.left = budget;
+			}
+
+			hits.time = end - performance.now();
+			this.looseOutlineGaps = (hits.left > 0 && hits.time > 0) ?
+				{key: key, refs: refs, near: near, gaps: gaps} : null;
+
+			return gaps;
+		};
+
+		/**
+		 * Returns the point at the given distance t along the outline of the
+		 * given rectangle, clockwise from its top left corner, with the
+		 * outward normal of its side in nx and ny.
+		 */
+		Graph.getRectanglePerimeterPoint = function(x, y, w, h, t)
+		{
+			var len = 2 * (w + h);
+			t = ((t % len) + len) % len;
+			var p = null;
+
+			if (t <= w)
+			{
+				p = new mxPoint(x + t, y);
+				p.nx = 0;
+				p.ny = -1;
+			}
+			else if (t <= w + h)
+			{
+				p = new mxPoint(x + w, y + t - w);
+				p.nx = 1;
+				p.ny = 0;
+			}
+			else if (t <= 2 * w + h)
+			{
+				p = new mxPoint(x + w - (t - w - h), y + h);
+				p.nx = 0;
+				p.ny = 1;
+			}
+			else
+			{
+				p = new mxPoint(x, y + h - (t - 2 * w - h));
+				p.nx = -1;
+				p.ny = 0;
+			}
+
+			return p;
+		};
+
+		/**
+		 * Paints the outline of a loose shape (see isLooseOutline) with gaps
+		 * where it lies on the painted stroke of another selected shape (see
+		 * getLooseOutlineGaps); a whole outline as before.
+		 */
+		var vertexHandlerCreateSelectionShapeLoose = mxVertexHandler.prototype.createSelectionShape;
+		mxVertexHandler.prototype.createSelectionShape = function(bounds)
+		{
+			var shape = vertexHandlerCreateSelectionShapeLoose.apply(this, arguments);
+			var handler = this;
+
+			if (shape != null && shape.paintVertexShape != null)
+			{
+				var paintVertexShape = shape.paintVertexShape;
+
+				shape.paintVertexShape = function(c, x, y, w, h)
+				{
+					var gaps = (handler.selectionBorder == this && handler.isLooseOutline()) ?
+						handler.getLooseOutlineGaps(this, x, y, w, h) : [];
+
+					if (gaps.length == 0)
+					{
+						paintVertexShape.apply(this, arguments);
+					}
+					else
+					{
+						Graph.paintRectangleWithGaps(c, x, y, w, h, gaps);
+					}
+				};
+			}
+
+			return shape;
+		};
+
+		/**
+		 * Strokes the outline of the given rectangle without the given gaps
+		 * (see Graph.getRectanglePerimeterPoint), each part of it as one line
+		 * around its corners.
+		 */
+		Graph.paintRectangleWithGaps = function(c, x, y, w, h, gaps)
+		{
+			var len = 2 * (w + h);
+			var corners = [w, w + h, 2 * w + h, len, len + w, len + w + h, len + 2 * w + h];
+			var first = gaps[0][0];
+			var parts = [];
+
+			for (var i = 0; i < gaps.length; i++)
+			{
+				var to = (i + 1 < gaps.length) ? gaps[i + 1][0] : first + len;
+
+				if (to > gaps[i][1])
+				{
+					parts.push([gaps[i][1], to]);
+				}
+			}
+
+			c.begin();
+
+			for (var i = 0; i < parts.length; i++)
+			{
+				var p = Graph.getRectanglePerimeterPoint(x, y, w, h, parts[i][0]);
+				c.moveTo(p.x, p.y);
+
+				for (var j = 0; j < corners.length; j++)
+				{
+					if (corners[j] > parts[i][0] && corners[j] < parts[i][1])
+					{
+						p = Graph.getRectanglePerimeterPoint(x, y, w, h, corners[j]);
+						c.lineTo(p.x, p.y);
+					}
+				}
+
+				p = Graph.getRectanglePerimeterPoint(x, y, w, h, parts[i][1]);
+				c.lineTo(p.x, p.y);
+			}
+
+			c.stroke();
 		};
 
 		/**

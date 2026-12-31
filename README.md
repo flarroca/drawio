@@ -40,7 +40,7 @@ A month ago, in December 2026, I had time for an fancy project. I was able to qu
 
 {Drawio Dot SVG}
 
-I also considered BPMN.io, but it proves to be semantically complex and rigid. There is a token simulation plugin for BPMN.io, but, once again, it feels complex and requires constant manual configuration, especially if you want to quickly run multiple tokens simultaneously, just to validate the design. For this reason, I have decided to set aside the formal semantics and go deeper into draw.io by creating an extension for its editor.
+I also considered BPMN.io, but it proves to be semantically complex and rigid. There is a token simulation plugin for BPMN.io, but, once again, it feels complex and requires constant manual configuration, especially if you want to quickly run multiple tokens simultaneously, just to validate the design. For this reason, I have decided to set aside semantics and go deeper into draw.io by creating an extension for its editor.
 
 But why does this problem capture my attention time and again? It is, clearly, a complex problem, finding reasonable paths within a graph. It is a problem of an exponential nature, one that has been extensively studied, with well-defined proven algorithms.
 
@@ -70,7 +70,7 @@ I accept pull requests, issues and all kind of contributions. I especially inter
 
 However, the original draw.io project does not accept pull requests, and plugins cannot be loaded dynamically.
 
-You can try instead completly funcional copy of the draw.io webapp, with the Paths Explorer extension enable by default, at https://flarroca.github.io/drawio
+You can try instead a fully functional copy of the draw.io web application, with the Paths Explorer extension enabled by default, at https://flarroca.github.io/drawio
 
 ## Scope
 

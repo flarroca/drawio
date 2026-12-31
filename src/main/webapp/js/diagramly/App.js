@@ -323,7 +323,7 @@ App.TRELLO_URL = 'https://api.trello.com/1/client.js';
 /**
  * Trello JQuery dependency
  */
-App.TRELLO_JQUERY_URL = 'js/jquery/jquery-3.6.0.min.js';
+App.TRELLO_JQUERY_URL = 'js/jquery/jquery-3.8.0.min.js';
 
 /**
  * SimplePeer library 
@@ -377,33 +377,237 @@ App.publicPlugin = [
 ];
 
 /**
- * Loads all given scripts and invokes onload after
- * all scripts have finished loading.
+ * The absolute URLs of the scripts whose first copy App.loadScripts is
+ * loading (see isFirstScriptLoadError).
+ */
+App.firstScriptLoads = Object.create(null);
+
+/**
+ * Returns true if the given error of window.onerror is a SyntaxError of the
+ * first copy of a script that App.loadScripts is loading, which it loads
+ * once more: neither logged nor shown.
+ */
+App.isFirstScriptLoadError = function(message, url)
+{
+	return typeof message === 'string' && message.indexOf('SyntaxError') >= 0 &&
+		url != null && App.firstScriptLoads[String(url).split('#')[0]] === true;
+};
+
+/**
+ * The absolute URLs of the scripts that App.loadScripts has loaded (see
+ * isOldBrowserError).
+ */
+App.loadedScripts = Object.create(null);
+
+/**
+ * Returns true if the browser is older than the minimum, ES2022 (Chrome and
+ * Edge 94, Firefox 93, Safari 16.4). Its syntax cannot be tried without eval,
+ * so this looks for Object.hasOwn (Chrome 93, Firefox 92, Safari 15.4) and
+ * for lookbehind in regular expressions (Safari 16.4).
+ */
+App.isOldBrowser = function()
+{
+	try
+	{
+		// No literal, which would be a syntax error in the browsers it looks for
+		return !new RegExp('(?<=a)b').test('ab') || typeof Object.hasOwn !== 'function';
+	}
+	catch (e)
+	{
+		return true;
+	}
+};
+
+/**
+ * Returns true if the given error of window.onerror is a SyntaxError of a
+ * script of App.loadScripts in a browser older than the minimum, which does
+ * not know the syntax of the script: the app starts without the functions of
+ * that script (eg. Mermaid and ELK in extensions.min.js).
+ */
+App.isOldBrowserError = function(message, url)
+{
+	return typeof message === 'string' && message.indexOf('SyntaxError') >= 0 &&
+		url != null && App.loadedScripts[String(url).split('#')[0]] === true &&
+		App.isOldBrowser();
+};
+
+/**
+ * Returns the paths of the scripts whose reload did not parse either in the
+ * current release (see loadScripts), as an object of paths to the release.
+ */
+App.getFailedScriptReloads = function()
+{
+	try
+	{
+		var value = (isLocalStorage) ? JSON.parse(localStorage.getItem('.scriptReloadFailed')) : null;
+
+		return (value != null && typeof value === 'object') ? value : {};
+	}
+	catch (e)
+	{
+		return {};
+	}
+};
+
+/**
+ * Remembers that the reload of the given script did not parse either in the
+ * current release, so that later loads of the page do not load it twice.
+ */
+App.setFailedScriptReload = function(path)
+{
+	try
+	{
+		if (isLocalStorage)
+		{
+			var stored = App.getFailedScriptReloads();
+			var value = Object.create(null);
+
+			// Keeps only the entries of the current release
+			for (var key in stored)
+			{
+				if (Object.prototype.hasOwnProperty.call(stored, key) &&
+					stored[key] === EditorUi.VERSION)
+				{
+					value[key] = stored[key];
+				}
+			}
+
+			value[path] = EditorUi.VERSION;
+			localStorage.setItem('.scriptReloadFailed', JSON.stringify(value));
+		}
+	}
+	catch (e)
+	{
+		// ignore
+	}
+};
+
+/**
+ * Loads all given scripts and invokes onload after all scripts have
+ * finished loading. A copy of a script that does not parse still fires its
+ * load event: eg. stencils.min.js cut off inside one of its strings by a
+ * cache, a proxy or the connection (the error log has Chrome's "Invalid or
+ * unexpected token" at f['webicons.xml'] = '..., Safari's "Unexpected EOF",
+ * Firefox's "literal not terminated before end of script"), whose code then
+ * never ran. Such a script is loaded once more under a URL that no HTTP
+ * cache holds (the service worker ignores the parameter and serves its own
+ * checked copy) before onload. If that copy does not parse either (eg.
+ * syntax that the browser does not know), its error reaches window.onerror
+ * as before, and later loads of the page in the same release load it only
+ * once. If the reload fails to load, the error of the first copy reaches
+ * window.onerror and the app goes on, as before.
  */
 App.loadScripts = function(scripts, onload, onerror)
 {
 	var n = scripts.length;
 	var failed = false;
-	
-	for (var i = 0; i < scripts.length; i++)
+	var reloadFailed = App.getFailedScriptReloads();
+
+	function loaded()
 	{
-		mxscript(scripts[i], function()
+		if (--n == 0 && !failed && onload != null)
 		{
-			if (--n == 0 && !failed && onload != null)
+			onload();
+		}
+	};
+
+	// firstError is null for the first copy, else the error of the first copy
+	function load(src, firstError)
+	{
+		var path = src.split('?')[0];
+		var url = new URL(src, window.location.href).href.split('#')[0];
+		var reload = firstError == null && !(Object.prototype.hasOwnProperty.call(
+			reloadFailed, path) && reloadFailed[path] === EditorUi.VERSION);
+		var syntaxError = null;
+
+		function listener(evt)
+		{
+			if (evt != null && evt.filename == url && typeof evt.message === 'string' &&
+				evt.message.indexOf('SyntaxError') >= 0)
 			{
-				onload();
+				syntaxError = {message: evt.message, url: evt.filename,
+					line: evt.lineno, col: evt.colno, error: evt.error};
+			}
+		};
+
+		function done()
+		{
+			window.removeEventListener('error', listener);
+
+			if (reload)
+			{
+				delete App.firstScriptLoads[url];
+			}
+		};
+
+		App.loadedScripts[url] = true;
+
+		if (reload)
+		{
+			App.firstScriptLoads[url] = true;
+		}
+
+		window.addEventListener('error', listener);
+
+		mxscript(src, function()
+		{
+			done();
+
+			if (reload && syntaxError != null)
+			{
+				load(src + ((src.indexOf('?') < 0) ? '?' : '&') +
+					'reload=' + Date.now(), syntaxError);
+			}
+			else
+			{
+				if (firstError != null)
+				{
+					if (syntaxError == null)
+					{
+						EditorUi.logError('Reloaded script that did not parse: ' +
+							path, null, null, null, null, 'CONFIG', true);
+					}
+					else
+					{
+						App.setFailedScriptReload(path);
+					}
+				}
+
+				loaded();
 			}
 		}, null, null, null, function(message, e)
 		{
-			failed = true;
+			done();
 
-			if (onerror != null)
+			if (firstError != null)
 			{
-				onerror(new Error(message));
-			}
+				// The reload failed to load: reports the error of the first
+				// copy to the handler that skipped it and goes on, as before
+				if (typeof window.onerror === 'function')
+				{
+					window.onerror(firstError.message, firstError.url,
+						firstError.line, firstError.col, firstError.error);
+				}
 
-			console.error('Error loading script', message, e, e.stack);
+				loaded();
+			}
+			else
+			{
+				failed = true;
+
+				if (onerror != null)
+				{
+					onerror(new Error(message));
+				}
+
+				console.error('Error loading script', message, e, e.stack);
+			}
 		});
+	};
+
+	for (var i = 0; i < scripts.length; i++)
+	{
+		load(scripts[i], null);
 	}
 };
 
@@ -914,9 +1118,59 @@ App.pingVersion = function()
 };
 
 /**
- * Rate-limited (one report per day) logging for service worker failures,
- * plus a distinct-day failure counter for the stable channel that drives
- * the automatic fallback to beta in App.main.
+ * Number of failure days (at least 24 hours apart, see
+ * App.logServiceWorkerError) without a success in between after which a
+ * failed fetch of the service worker script is reported: a single failure
+ * is the network (offline, a flaky connection, a proxy), and the app keeps
+ * working from the installed worker, which the browser updates again on the
+ * next load.
+ */
+App.serviceWorkerReportDays = 3;
+
+/**
+ * Returns the kind of a rejection of navigator.serviceWorker.register or of
+ * ServiceWorkerRegistration.update, from its message only (Chrome names a
+ * wrong MIME type, a redirect and a scope outside the allowed one, as a
+ * stable worker without its Service-Worker-Allowed header gives,
+ * SecurityError alike): 'error' where the script was fetched but is not a valid
+ * worker (a wrong MIME type, a failed evaluation or installation, as a
+ * broken deploy gives), 'fetch' where the browser could not fetch the
+ * script (offline, a flaky network, a proxy that redirects or refuses),
+ * 'unavailable' where the message says that the environment forbids or
+ * cannot hold service workers (a proxy that wraps the page such as
+ * Microsoft Defender for Cloud Apps, a document that may not register, an
+ * insecure context, denied or broken storage), and
+ * 'error' for anything else, so an unknown failure is still reported.
+ */
+App.getServiceWorkerErrorKind = function(e)
+{
+	var message = (e != null && e.message != null) ? String(e.message) : String(e);
+
+	if (/MIME type|evaluation failed|during installation/i.test(message))
+	{
+		return 'error';
+	}
+	else if (/fetch|redirect|response code|certificate|cannot be started|load failed|network|offline|not found/i.test(message))
+	{
+		return 'fetch';
+	}
+	else if (/disabled by MDA|registration is not allowed|access storage|operation is insecure|denied permission|secure origins|protocol of the current origin|invalid state/i.test(message))
+	{
+		return 'unavailable';
+	}
+	else
+	{
+		return 'error';
+	}
+};
+
+/**
+ * Handles a failed registration or update of the service worker: counts the failure days, which drive the automatic
+ * fallback of the stable channel to beta in App.main, and reports at most
+ * once a day the failures that are draw.io's to look at (see
+ * App.getServiceWorkerErrorKind): never where the environment forbids
+ * service workers, a failed fetch of the script only once it failed on
+ * App.serviceWorkerReportDays days without a success, others at once.
  */
 App.logServiceWorkerError = function(swUrl, e)
 {
@@ -938,8 +1192,28 @@ App.logServiceWorkerError = function(swUrl, e)
 					String(App.getServiceWorkerFailures() + 1));
 			}
 
-			EditorUi.logError('Service worker error: ' + swUrl,
-				null, null, null, e);
+			var days = (parseInt(localStorage.getItem('.drawio-sw-faildays'), 10) || 0) + 1;
+			localStorage.setItem('.drawio-sw-faildays', String(days));
+			var kind = App.getServiceWorkerErrorKind(e);
+
+			if (kind == 'error' || (kind == 'fetch' &&
+				days == App.serviceWorkerReportDays))
+			{
+				// The report sends the stack only, and the stack of a rejection
+				// of Firefox and Safari does not hold the message (often empty)
+				var stack = (e != null && typeof e.stack == 'string') ? e.stack : '';
+				var message = (e != null && e.message != null) ? String(e.message) : '';
+
+				if (message == '' || stack.indexOf(message) < 0)
+				{
+					stack = ((e != null && e.name != null) ? String(e.name) : 'Error') +
+						': ' + ((message != '') ? message : String(e)) +
+						((stack != '') ? '\n' + stack : '');
+				}
+
+				EditorUi.logError('Service worker error: ' + swUrl,
+					null, null, null, {stack: stack});
+			}
 		}
 	}
 	catch (e2)
@@ -972,6 +1246,7 @@ App.resetServiceWorkerFailures = function()
 	{
 		localStorage.removeItem('.drawio-channel-swfail');
 		localStorage.removeItem('.drawio-channel-swerr-ts');
+		localStorage.removeItem('.drawio-sw-faildays');
 	}
 	catch (e)
 	{
@@ -1243,16 +1518,26 @@ App.main = function main(callback, createUi)
 			// (see isDeadObjectError), the notices of ResizeObserver loops
 			// (see isResizeObserverLoopError) and errors of scripts that in-app
 			// browsers evaluate in the page, which are not errors of the app:
-			// neither logged nor shown in an alert (see isInjectedScriptError)
+			// neither logged nor shown in an alert (see isInjectedScriptError).
+			// A bundle whose first copy does not parse is loaded once more
+			// (see App.loadScripts), so that error is neither logged nor shown.
 			if (EditorUi.isOpaqueScriptError(message, linenumber) ||
 				EditorUi.isDeadObjectError(message, linenumber) ||
 				EditorUi.isResizeObserverLoopError(message) ||
-				EditorUi.isInjectedScriptError(message, url))
+				EditorUi.isInjectedScriptError(message, url) ||
+				App.isFirstScriptLoadError(message, url))
 			{
 				return;
 			}
 
-			EditorUi.logError('Global: ' + ((message != null) ? message : ''),
+			// A browser that is too old for a bundle has a message of its own
+			// in the log, so that a bundle that parses nowhere stands out there,
+			// and the user is asked to update it (see App.isOldBrowserError)
+			var oldBrowser = App.isOldBrowserError(message, url);
+
+			EditorUi.logError((oldBrowser) ? 'Browser below the minimum: ' +
+				String(url).split(/[?#]/)[0].split('/').pop() + ' does not parse' :
+				'Global: ' + ((message != null) ? message : ''),
 				url, linenumber, colno, err, null, true);
 
 			if (window.console != null && !EditorUi.isElectronApp)
@@ -1270,7 +1555,9 @@ App.main = function main(callback, createUi)
 			// Waits for page and console output to appear
 			window.setTimeout(function()
 			{
-				alert('Error: ' + ((message != null) ? message : ''));
+				alert((oldBrowser) ? mxResources.get('browserOutdated', null,
+					'This browser is out of date, so some features do not work. Please update your browser.') :
+					'Error: ' + ((message != null) ? message : ''));
 			}, 100);
 		};
 
@@ -2473,6 +2760,12 @@ App.prototype.initializeEmbedMode = function()
 		{
 			this.showBanner('EmbedDeprecationFooter', 'app.diagrams.net will stop working for embed mode. Please use embed.diagrams.net.');
 		}
+
+		// Embed mode fires no fileLoaded, see init for the other modes
+		if (this.isOwnGDriveDomain() && (!this.editor.chromeless || this.editor.editable))
+		{
+			this.showAiAssistantBanner();
+		}
 		
 		if (App.embedModePluginsCount > 0 || this.initEmbedDone)
 		{
@@ -2825,7 +3118,11 @@ App.prototype.init = function()
 				var file = this.getCurrentFile();
 				var mode = (file != null) ? file.getMode() : null;
 				
-				if (!mxClient.IS_CHROMEAPP && !mxClient.IS_ANDROID && !mxClient.IS_IOS &&
+				// One banner at a time: the one for AI assistants comes first, in
+				// every mode and storage, and the one for the desktop app with a
+				// later file
+				if (!this.showAiAssistantBanner() &&
+					!mxClient.IS_CHROMEAPP && !mxClient.IS_ANDROID && !mxClient.IS_IOS &&
 					!EditorUi.isElectronApp && !this.isOffline() && urlParams['open'] == null &&
 					urlParams['extAuth'] != '1' && (mode == App.MODE_DEVICE || mode == App.MODE_BROWSER))
 				{
@@ -3148,6 +3445,46 @@ App.prototype.showDownloadDesktopBanner = function()
 	{
 		this.openLink('https://get.diagrams.net/');
 	}), true, true);
+};
+
+/**
+ * Shows a footer to add draw.io to an AI assistant (the MCP server of draw.io)
+ * for 10 seconds, once per session. Opens a page that asks for the assistant
+ * and shows its setup. Closing or clicking the footer hides it for 30 days. It
+ * is shown in every mode (David, 20 December 2026), but never on small screens,
+ * phones and tablets. While another banner is shown, it waits for its end.
+ * Returns true if the footer is shown.
+ */
+App.prototype.showAiAssistantBanner = function()
+{
+	if (mxClient.IS_ANDROID || mxClient.IS_IOS || window.innerWidth <= Editor.smallScreenWidth ||
+		(window.matchMedia != null && window.matchMedia('(pointer: coarse)').matches))
+	{
+		return false;
+	}
+
+	if (this.bannerShowing)
+	{
+		if (this.aiAssistantBannerListener == null)
+		{
+			this.aiAssistantBannerListener = mxUtils.bind(this, function()
+			{
+				this.removeListener(this.aiAssistantBannerListener);
+				this.aiAssistantBannerListener = null;
+				this.showAiAssistantBanner();
+			});
+
+			this.addListener('bannerClosed', this.aiAssistantBannerListener);
+		}
+
+		return false;
+	}
+
+	return this.showBanner('AiAssistantFooter', mxResources.get('addToAiAssistant'),
+		mxUtils.bind(this, function()
+	{
+		this.openLink('https://www.drawio.com/mcp/install/');
+	}), true, true, null, null, null, null, null, 10000, 30);
 };
 
 /**
@@ -3826,8 +4163,8 @@ App.prototype.createTermsNotice = function()
 		return a;
 	});
 
-	var links = {'{1}': link(App.termsUrl, mxResources.get('termsOfUse', null, 'Terms of Use')),
-		'{2}': link(App.privacyUrl, mxResources.get('privacyPolicy', null, 'Privacy Policy'))};
+	var links = {'{1}': link(App.termsUrl, mxResources.get('termsOfUse', null, 'Terms of use')),
+		'{2}': link(App.privacyUrl, mxResources.get('privacyPolicy', null, 'Privacy policy'))};
 	var parts = mxResources.get('termsNotice', null, 'By continuing you agree to the {1} and ' +
 		'have read the {2}.').split(/(\{[12]\})/);
 	var notice = document.createElement('p');
@@ -5068,6 +5405,12 @@ App.prototype.start = function()
 						}
 						
 						var file = new LocalFile(this, xml, title, true);
+
+						// The copy of a viewer keeps the diagram in the session of the
+						// tab until its first change (keepHash of Editor.editAsNew), and
+						// the hash names it in place of #P
+						var kept = urlParams['keepHash'] == '1' && !this.editor.chromeless &&
+							this.keepFileInHash(file, xml, urlParams['effect']);
 						this.fileLoaded(file);
 
 						// Clears parameters hash property in client mode
@@ -5079,13 +5422,28 @@ App.prototype.start = function()
 						
 						if (!this.editor.chromeless)
 						{
-							// Handles possible copy of modified file
-							file.fileChanged();
-
-							window.setTimeout(mxUtils.bind(this, function()
+							// Handles possible copy of modified file (a kept copy is
+							// modified with its first change)
+							if (!kept)
 							{
-								this.actions.get('resetView').funct();
-							}), 0);
+								file.fileChanged();
+							}
+
+							// The effect pop of the copy that Open in draw.io of
+							// the new lightbox and Edit of the new viewer open
+							// fits the diagram as #create= with the effect pop
+							if (urlParams['effect'] == 'pop')
+							{
+								this.initialFitDiagram(1.2);
+								this.popInCells();
+							}
+							else
+							{
+								window.setTimeout(mxUtils.bind(this, function()
+								{
+									this.actions.get('resetView').funct();
+								}), 0);
+							}
 						}
 					});
 
@@ -5301,7 +5659,10 @@ App.prototype.start = function()
 						}), null, null, null, null, urlParams['browser'] == '1',
 							null, null, true, rowLimit, null, null, null,
 							this.editor.fileExtensions);
-						this.showDialog(dlg.container, 420, (serviceCount > rowLimit) ? 390 : 280,
+						// The width of the start screen and the height of the content
+						// in the Classic skin (StartScreen.js)
+						var size = this.getStartScreenSize(dlg, 420, (serviceCount > rowLimit) ? 390 : 280);
+						this.showDialog(dlg.container, size.width, size.height,
 							true, false, mxUtils.bind(this, function(cancel)
 						{
 							if (cancel && this.getCurrentFile() == null)
@@ -5443,6 +5804,37 @@ App.parseCreateObject = function(value)
 };
 
 /**
+ * Most cells of a page that popInCells animates, counted with the root and
+ * its layers. Each of the 31 frames of the pop redraws every shape, which
+ * froze the new editor for seconds on large diagrams: larger pages are
+ * shown at once.
+ */
+App.prototype.popInCellsMax = 500;
+
+/**
+ * Pops the shapes of the current page in (the effect pop of #create= and of
+ * the copy that Open in draw.io of the new lightbox opens, also after a
+ * refresh, see loadHashDiagram). Shows them at once if the browser asks for
+ * reduced motion or the page has more than popInCellsMax cells.
+ */
+App.prototype.popInCells = function()
+{
+	var graph = this.editor.graph;
+	var cells = graph.model.getDescendants(graph.model.getRoot());
+
+	if (cells.length <= this.popInCellsMax && (window.matchMedia == null ||
+		!window.matchMedia('(prefers-reduced-motion: reduce)').matches))
+	{
+		Graph.setOpacityForNodes(graph.getNodesForCells(cells), 0);
+
+		window.setTimeout(mxUtils.bind(this, function()
+		{
+			graph.executeAnimations(graph.createPopAnimations(cells, true));
+		}), 200);
+	}
+};
+
+/**
  * Creates a new diagram from the given create object, whose data can be
  * XML, CSV, Mermaid or a prompt for generating a diagram, or is loaded from
  * its url, and invokes done. Applies the optional layouts and stores the
@@ -5484,18 +5876,7 @@ App.prototype.executeCreateObject = function(value, done)
 						// Easter egg: pop effect animates all cells on load
 						if (value.effect == 'pop')
 						{
-							var graph = this.editor.graph;
-							var cells = graph.model.getDescendants(
-								graph.model.getRoot());
-							var nodes = graph.getNodesForCells(cells);
-							Graph.setOpacityForNodes(nodes, 0);
-
-							window.setTimeout(mxUtils.bind(this, function()
-							{
-								var animations = graph.createPopAnimations(
-									cells, true);
-								graph.executeAnimations(animations);
-							}), 200);
+							this.popInCells();
 						}
 
 						// Needs to go before upate of hash if
@@ -7022,14 +7403,14 @@ App.prototype.pickLibrary = function(mode)
 /**
  * Saves the given images as a library with the given name. If file is null,
  * a new library is created in a folder picked for the given or current
- * storage mode, otherwise the given library is renamed if needed and saved.
- * Invokes fn after saving or on error.
+ * storage mode (see getModeForNewFile), otherwise the given library is
+ * renamed if needed and saved. Invokes fn after saving or on error.
  */
 App.prototype.saveLibrary = function(name, images, file, mode, noSpin, noReload, fn)
 {
 	try
 	{
-		mode = (mode != null) ? mode : this.mode;
+		mode = this.getModeForNewFile(mode);
 		noSpin = (noSpin != null) ? noSpin : false;
 		noReload = (noReload != null) ? noReload : false;
 		var xml = this.createLibraryDataFromImages(images);
@@ -7703,7 +8084,8 @@ App.prototype.checkNewFile = function(mode, folderId, filename, success, cancel,
 /**
  * Creates a new file with the given title and data, or an empty diagram, in
  * the given or current storage mode and passes it to fileCreated. Temporary
- * files are created as local files without a storage mode. If cancel is
+ * files, and files in a storage that takes no new files (getModeForNewFile),
+ * are created as local files without a storage mode. If cancel is
  * given, it is called once if the file is not created: right away if the
  * user cancels a question of the storage (replacing a file of the same name,
  * the file picker of the device, the commit message of GitHub or GitLab),
@@ -7718,7 +8100,7 @@ App.prototype.createFile = function(title, data, libs, mode, done, replace, fold
 	EditorUi.debug('App.createFile', [this],
 		'title', [title], 'data', [data],
 		'libs', [libs], 'mode', [mode]);
-	mode = (tempFile) ? null : ((mode != null) ? mode : this.mode);
+	mode = (tempFile) ? null : this.getModeForNewFile(mode);
 
 	// Once, also if more than one error comes in
 	if (cancel != null)
@@ -8047,6 +8429,410 @@ App.prototype.fileCreated = function(file, libs, replace, done, clibs, success, 
 				}), saveError);
 			}
 		}
+	}
+};
+
+/**
+ * The copy of a viewer that the editor keeps until its first change, so that
+ * a refresh before the first change shows the diagram again (Edit of the new
+ * lightbox and viewer, keepHash of Editor.editAsNew; driver, 19 December
+ * 2026; see docs/claude/lightbox-modern.md). From 20 to 21 December 2026
+ * (33.0.7) these opened a #create= link, which put the diagram into the URL,
+ * and only a diagram too long for it opened as this copy (Claude Code Review
+ * of the release PR #2529). The copy keeps its effect (pop) and its name for a
+ * refresh, which the parameters of its window (#P) do not keep, so that a
+ * refresh shows it with the pop again, as the #create= link did. Each case has
+ * one place:
+ * keepFileInHash is the only way in (the copy that a window sends with #P
+ * and a copy in the hash, #R, see isKeptHash), App.getKeptCopy the only
+ * reader of the session of the tab, loadHashDiagram the only loader of a
+ * hash with a diagram (#R and #K) and of its error, keepHashUntilChange the
+ * end with the first change, and none of them adds entries to the history.
+ *
+ * The longest diagram in characters (compressed) that the copy of a viewer
+ * keeps in the session of its tab (keepFileInHash). The session storage of
+ * browsers takes about 5 MB per origin; 500,000 leaves room for the rest and
+ * keeps diagrams of about 3 to 5 MB of XML, longer ones are copies as before.
+ */
+App.maxKeptHashLength = 500000;
+
+/**
+ * The key of the copy of a viewer in the session storage of its tab
+ * (keepFileInHash): {id, data, title, effect}, the hash that names the copy,
+ * the diagram compressed, the name of the file and the effect (pop or none).
+ * A tab keeps one copy.
+ */
+App.keptCopyKey = '.drawio-kept-copy';
+
+/**
+ * The hash of the copy that this page kept (keepFileInHash), or null.
+ */
+App.keptCopyHash = null;
+
+/**
+ * Returns true where the page was opened (a link, the address bar or
+ * window.open), false where a refresh or Back or Forward of its tab loaded it
+ * or where the browser does not tell (the navigation timing of the page).
+ */
+App.isOpenedPage = function()
+{
+	try
+	{
+		var perf = window.performance;
+		var nav = (perf != null && typeof perf.getEntriesByType === 'function') ?
+			perf.getEntriesByType('navigation')[0] : null;
+
+		if (nav != null)
+		{
+			return nav.type == 'navigate' || nav.type == 'prerender';
+		}
+		else if (perf != null && perf.navigation != null)
+		{
+			// TYPE_NAVIGATE
+			return perf.navigation.type == 0;
+		}
+	}
+	catch (e)
+	{
+		// ignore
+	}
+
+	return false;
+};
+
+/**
+ * Returns the copy that the session of the tab keeps for the given hash of a
+ * copy of a viewer (keepFileInHash, {id, data, title, effect}, data the
+ * diagram compressed), or null. A window that a
+ * tab opens (window.open) starts with a copy of the session of that tab, and
+ * the first change of the copy in the tab does not remove it there (Codex's
+ * review of #2457): the copy shows only in the page that kept it and after a
+ * refresh or Back or Forward of its tab. An opened page removes the copy of
+ * another tab from its session, so that its refresh does not show it either.
+ */
+App.getKeptCopy = function(hash)
+{
+	try
+	{
+		var kept = JSON.parse(window.sessionStorage.getItem(App.keptCopyKey));
+
+		if (kept != null && kept.id === hash && typeof kept.data === 'string')
+		{
+			if (App.keptCopyHash == hash || !App.isOpenedPage())
+			{
+				return kept;
+			}
+
+			window.sessionStorage.removeItem(App.keptCopyKey);
+		}
+	}
+	catch (e)
+	{
+		// No session storage
+	}
+
+	return null;
+};
+
+/**
+ * Removes the diagram that the session of the tab keeps for the given hash of
+ * a copy of a viewer (keepFileInHash), if it keeps one for that hash.
+ */
+App.removeKeptCopy = function(hash)
+{
+	try
+	{
+		var kept = JSON.parse(window.sessionStorage.getItem(App.keptCopyKey));
+
+		if (kept != null && kept.id === hash)
+		{
+			window.sessionStorage.removeItem(App.keptCopyKey);
+		}
+	}
+	catch (e)
+	{
+		// No session storage
+	}
+};
+
+/**
+ * Sets the name of the file of the copy of a viewer that the session of the
+ * tab keeps for the given hash (keepFileInHash), if it keeps one for that
+ * hash, so that a refresh shows the name of a rename before the first change.
+ */
+App.setKeptCopyTitle = function(hash, title)
+{
+	try
+	{
+		var kept = JSON.parse(window.sessionStorage.getItem(App.keptCopyKey));
+
+		if (kept != null && kept.id === hash && typeof title === 'string')
+		{
+			kept.title = title;
+			window.sessionStorage.setItem(App.keptCopyKey, JSON.stringify(kept));
+		}
+	}
+	catch (e)
+	{
+		// No session storage
+	}
+};
+
+/**
+ * Returns true where the given hash of a diagram (see loadHashDiagram) is
+ * the copy of a viewer that the editor keeps until its first change: #K, and
+ * #R where the hash object of the URL has keepHash (the copies of #2443,
+ * which kept the diagram in the hash) or where the page opened with keepHash
+ * (Editor.editAsNew where a window cannot send the diagram) and shows no file
+ * yet, so that other #R links that the tab shows later are no copies.
+ */
+App.prototype.isKeptHash = function(id)
+{
+	return id.charAt(0) == 'K' || (id.charAt(0) == 'R' &&
+		this.getDiagramId() == id && (this.getHashObject().keepHash == 1 ||
+		(urlParams['keepHash'] == '1' && this.getCurrentFile() == null)));
+};
+
+/**
+ * Keeps the given new file of a copy of a viewer (isKeptHash, keepHash of
+ * Editor.editAsNew) until its first change: the session storage of the tab
+ * keeps the diagram (the given data compressed, see App.keptCopyKey), the
+ * name of the file and the given effect (pop, which a refresh shows again,
+ * see loadHashDiagram), and the hash of the URL only names it (#K and a
+ * random ID, in place of #P or #R, with the hash object of the URL, eg. the
+ * page of an #R copy). The diagram
+ * is never in the URL, which the history of the browser keeps (Claude's
+ * review of #2445), and the URL in another tab or browser does not show it
+ * (App.getKeptCopy). Call before fileLoaded. Returns false where the diagram
+ * is longer than App.maxKeptHashLength or the session storage or the history
+ * cannot keep it, and the URL is unchanged.
+ */
+App.prototype.keepFileInHash = function(file, data, effect)
+{
+	var hash = null;
+
+	try
+	{
+		var compressed = Graph.compress(data);
+
+		if (compressed.length <= App.maxKeptHashLength && window.history != null &&
+			typeof window.history.replaceState === 'function')
+		{
+			var obj = this.getHashObject();
+			delete obj.keepHash;
+			hash = 'K' + Editor.guid();
+			var kept = {id: hash, data: compressed, title: file.getTitle()};
+
+			if (effect == 'pop')
+			{
+				kept.effect = effect;
+			}
+
+			window.sessionStorage.setItem(App.keptCopyKey, JSON.stringify(kept));
+
+			// Replaces the hash without an entry in the history, so that
+			// fileLoaded finds the hash of the file and adds none
+			window.history.replaceState(window.history.state, '', '#' + hash +
+				((mxUtils.isEmptyObject(obj)) ? '' : '#' +
+				encodeURIComponent(JSON.stringify(obj))));
+			App.keptCopyHash = hash;
+			this.keepHashUntilChange(file, hash);
+
+			return true;
+		}
+	}
+	catch (e)
+	{
+		// A session storage that is missing or full or a history that does
+		// not replace the URL leaves the URL as it is
+		if (hash != null)
+		{
+			App.removeKeptCopy(hash);
+		}
+	}
+
+	return false;
+};
+
+/**
+ * Keeps the given hash, the name of a copy of a viewer in the session of the
+ * tab (#K, see keepFileInHash) or the diagram of an #R copy where the session
+ * cannot keep it, as the hash of the given file until its first change. The
+ * file is not modified and a refresh does not warn (isUnsavedLocalFile).
+ * Choosing a page changes the hash object without an entry in the history
+ * (updateHashObject). The first change removes the kept diagram from the
+ * session, and the hash and the hash object without an entry in the history,
+ * so that neither a refresh nor the hash shows the diagram of before over the
+ * changed one, and the file is a new diagram of the device as other copies
+ * (a refresh warns about the changes). Entries of the history that others
+ * added with the URL of the copy before its first change (the entry of the
+ * system back of Fusion on touch, installSimpleBack) keep the diagram of
+ * before: while the file shows, Back or Forward to one of them removes the
+ * hash again (see removeKeptHash).
+ */
+App.prototype.keepHashUntilChange = function(file, hash)
+{
+	file.keepHash = true;
+
+	file.getHash = function()
+	{
+		return hash;
+	};
+
+	// A rename (descriptorChanged) is the name of the copy after a refresh
+	var renamed = function()
+	{
+		App.setKeptCopyTitle(hash, file.getTitle());
+	};
+
+	file.addListener('descriptorChanged', renamed);
+
+	file.fileChanged = mxUtils.bind(this, function()
+	{
+		delete file.fileChanged;
+		delete file.getHash;
+		delete file.keepHash;
+		file.removeListener(renamed);
+		App.removeKeptCopy(hash);
+		this.removeKeptHash(file, hash);
+
+		return file.fileChanged.apply(file, arguments);
+	});
+};
+
+/**
+ * Removes the given hash, the diagram of before of a kept copy (see
+ * keepHashUntilChange), from the URL of the current entry of the history
+ * without an entry, and again whenever the history comes back
+ * to an entry with it (popstate, and hashchange where a browser fires no
+ * popstate) while the given file shows, so that a refresh never shows the
+ * diagram of before over the changed one.
+ */
+App.prototype.removeKeptHash = function(file, hash)
+{
+	var remove = mxUtils.bind(this, function()
+	{
+		if (this.getDiagramId() == hash)
+		{
+			try
+			{
+				window.history.replaceState(window.history.state, '',
+					window.location.pathname + window.location.search);
+			}
+			catch (e)
+			{
+				// Where the history does not replace the URL (eg. Safari after
+				// 100 calls in 30 seconds): replaces the entry as well
+				window.location.replace('#');
+			}
+		}
+	});
+
+	// Runs after the listeners of before (eg. the popstate of installSimpleBack,
+	// which compares the URL of the entry it went back to)
+	var listener = mxUtils.bind(this, function()
+	{
+		if (this.getCurrentFile() != file)
+		{
+			mxEvent.removeListener(window, 'popstate', listener);
+			mxEvent.removeListener(window, 'hashchange', listener);
+		}
+		else
+		{
+			remove();
+		}
+	});
+
+	remove();
+	mxEvent.addListener(window, 'popstate', listener);
+	mxEvent.addListener(window, 'hashchange', listener);
+
+	if (this.destroyFunctions != null)
+	{
+		this.destroyFunctions.push(function()
+		{
+			mxEvent.removeListener(window, 'popstate', listener);
+			mxEvent.removeListener(window, 'hashchange', listener);
+		});
+	}
+};
+
+/**
+ * Loads the diagram of the given hash as a new file of the device with that
+ * hash: #R holds the diagram (links, and the copy of a viewer where a window
+ * cannot send it, see Editor.editAsNew) and #K names the copy of a viewer
+ * that the session of the tab keeps (App.getKeptCopy) with its name. A copy
+ * of a viewer (isKeptHash) moves from #R into the session (keepFileInHash)
+ * and keeps its hash until its first change, and shows with its effect (pop,
+ * of the session for #K and of the parameters for #R), also after a refresh.
+ * A diagram that is missing (#K in another tab
+ * or after its first change) or broken (a truncated or altered link) shows an
+ * error, and closing it replaces the hash with the hash of the current file
+ * where it still shows, so that Back does not load it again (Codex's review
+ * of #2457).
+ */
+App.prototype.loadHashDiagram = function(id, success)
+{
+	try
+	{
+		var kept = !this.editor.chromeless && this.isKeptHash(id);
+		var copy = (id.charAt(0) == 'K') ? App.getKeptCopy(id) : null;
+		var data = (id.charAt(0) == 'K') ? ((copy != null) ? copy.data : null) :
+			decodeURIComponent(id.substring(1));
+
+		if (data == null)
+		{
+			throw {message: mxResources.get('fileNotFound')};
+		}
+		else if (data.charAt(0) != '<')
+		{
+			data = Graph.decompress(data);
+		}
+
+		var file = new LocalFile(this, data, (copy != null && typeof copy.title === 'string') ?
+			copy.title : ((urlParams['title'] != null) ? decodeURIComponent(urlParams['title']) :
+			this.defaultFilename), true);
+		var effect = (copy != null) ? copy.effect : urlParams['effect'];
+		file.getHash = function()
+		{
+			return id;
+		};
+
+		if (kept && (id.charAt(0) == 'K' || !this.keepFileInHash(file, data, effect)))
+		{
+			this.keepHashUntilChange(file, id);
+		}
+
+		this.fileLoaded(file);
+
+		// The copy pops its shapes in as when its window opened it, also
+		// after a refresh (#K) and where it opened with #R
+		if (kept && effect == 'pop')
+		{
+			this.initialFitDiagram(1.2);
+			this.popInCells();
+		}
+
+		if (success != null)
+		{
+			success();
+		}
+	}
+	catch (e)
+	{
+		// Truncated or altered links fail in decodeURIComponent or in atob
+		// inside Graph.decompress; falls back to the current file
+		this.handleError(e, mxResources.get('errorLoadingFile'), mxUtils.bind(this, function()
+		{
+			if (this.getDiagramId() == id)
+			{
+				// Replaces the entry of the history and fires hashchange, as
+				// the hash of before did, so that a tab that shows no file
+				// shows its start (fileLoaded) and the same hash loads again
+				var current = this.getCurrentFile();
+				window.location.replace('#' + ((current != null) ? current.getHash() : ''));
+			}
+		}), true);
 	}
 };
 
@@ -8524,7 +9310,7 @@ App.prototype.loadFile = function(id, sameWindow, file, success, force, forHash)
 							}
 							catch (e)
 							{
-								data = null;
+								// ignore
 							}
 						});
 
@@ -8542,44 +9328,12 @@ App.prototype.loadFile = function(id, sameWindow, file, success, force, forHash)
 					this.handleError(e, mxResources.get('errorLoadingFile'));
 				}
 			}
-			else if (id.charAt(0) == 'R')
+			else if (id.charAt(0) == 'R' || id.charAt(0) == 'K')
 			{
-				// Raw file encoded into URL
+				// The diagram in the hash (#R) or the copy of a viewer that the
+				// session of the tab keeps (#K)
 				this.spinner.stop();
-
-				try
-				{
-					var data = decodeURIComponent(id.substring(1));
-					
-					if (data.charAt(0) != '<')
-					{
-						data = Graph.decompress(data);
-					}
-					
-					var tempFile = new LocalFile(this, data, (urlParams['title'] != null) ?
-						decodeURIComponent(urlParams['title']) : this.defaultFilename, true);
-					tempFile.getHash = function()
-					{
-						return id;
-					};
-					this.fileLoaded(tempFile);
-
-					if (success != null)
-					{
-						success();
-					}
-				}
-				catch (e)
-				{
-					// Truncated or altered links fail in decodeURIComponent or in
-					// atob inside Graph.decompress; falls back to the current file
-					this.handleError(e, mxResources.get('errorLoadingFile'),
-						mxUtils.bind(this, function()
-					{
-						var tempFile = this.getCurrentFile();
-						window.location.hash = (tempFile != null) ? tempFile.getHash() : '';
-					}));
-				}
+				this.loadHashDiagram(id, success);
 			}
 			else if (id.charAt(0) == 'E') // Embed file
 			{

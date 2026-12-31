@@ -385,9 +385,11 @@ var SplashDialog = function(editorUi)
 	buttons.style.margin = '8px 0px 0px 0px';
 	buttons.style.padding = '18px 0px 24px 0px';
 	
-	var storage = (editorUi.mode != null) ? App.storages[editorUi.mode] : null;
+	// The storage of the new diagram (Open picks from editorUi.mode)
+	var createMode = editorUi.getModeForNewFile();
+	var storage = (createMode != null) ? App.storages[createMode] : null;
 
-	if (storage == null || editorUi.mode == App.MODE_DEVICE)
+	if (storage == null || createMode == App.MODE_DEVICE)
 	{
 		storage = App.storages[App.MODE_DEVICE];
 		buttons.style.paddingBottom = '10px';
@@ -652,9 +654,13 @@ var SplashDialog = function(editorUi)
 };
 
 /**
- * Constructs a new embed dialog
+ * Constructs a new embed dialog. feature is the row of
+ * Editor.featureDefaults that lays out the result in the Classic skin
+ * (EmbedLayout.js, default embedDialog; the link of Publish › Link follows
+ * publishLinkDialog as its form).
  */
-var EmbedDialog = function(editorUi, result, timeout, ignoreSize, previewFn, title, tweet, previewTitle, filename, hideExport)
+var EmbedDialog = function(editorUi, result, timeout, ignoreSize, previewFn, title, tweet, previewTitle, filename, hideExport,
+	feature)
 {
 	tweet = (tweet != null) ? tweet : 'Check out the diagram I made using @drawio';
 	var div = document.createElement('div');
@@ -735,8 +741,14 @@ var EmbedDialog = function(editorUi, result, timeout, ignoreSize, previewFn, tit
 			}
 			else
 			{
+				// Names the button of the dialog that saves it, Export, by its
+				// label (it said "use download" next to a button named Export),
+				// and no button where the dialog has none (hideExport), in words
+				// that wrap as words (a link breaks anywhere)
 				text.setAttribute('readonly', 'true');
-				text.value = mxResources.get('tooLargeUseDownload');
+				text.style.wordBreak = 'normal';
+				text.value = (downloadBtn != null) ? mxResources.get('tooLargeUseExport',
+					[mxResources.get('export')]) : mxResources.get('tooLargeToShow');
 			}
 		}, 0);
 	};
@@ -938,7 +950,7 @@ var EmbedDialog = function(editorUi, result, timeout, ignoreSize, previewFn, tit
 	// The layout of the templates (EmbedLayout.js)
 	if (typeof this.installLayout === 'function')
 	{
-		this.installLayout(editorUi, filename);
+		this.installLayout(editorUi, filename, feature);
 	}
 };
 
@@ -3033,23 +3045,23 @@ var NewDialog = function(editorUi, compact, showName, callback, createOnly, canc
 	logo.style.marginRight = '10px';
 	logo.style.paddingBottom = '4px';
 	
+	// Where the new file is created: the storage of the app, or the one that
+	// the place of the Browser template sets (controls.setMode)
+	var createMode = editorUi.getModeForNewFile();
+
 	// The logo is the only name of the storage in the dialog
-	var storage = (editorUi.mode != null) ? App.storages[editorUi.mode] : null;
+	var storage = (createMode != null) ? App.storages[createMode] : null;
 	storage = (storage != null) ? storage : App.storages[App.MODE_DEVICE];
 	logo.src = IMAGE_PATH + '/' + storage.logo;
 	logo.setAttribute('alt', mxResources.get(storage.title));
-
-	// Where the new file is created: the storage of the app, or the one that
-	// the place of the Browser template sets (controls.setMode)
-	var createMode = editorUi.mode;
 
 	if (!compact && !smallScreen && showName)
 	{
 		header.appendChild(logo);
 	}
 
-	var nameLabel = (smallScreen) ? mxResources.get('name') : ((editorUi.mode == null ||
-		editorUi.mode == App.MODE_GOOGLE || editorUi.mode == App.MODE_BROWSER) ?
+	var nameLabel = (smallScreen) ? mxResources.get('name') : ((createMode == null ||
+		createMode == App.MODE_GOOGLE || createMode == App.MODE_BROWSER) ?
 		mxResources.get('diagramName') : mxResources.get('filename'));
 
 	if (showName)
@@ -3057,7 +3069,7 @@ var NewDialog = function(editorUi, compact, showName, callback, createOnly, canc
 		mxUtils.write(header, nameLabel + ':');
 	}
 
-	var peer = editorUi.getServiceForName(editorUi.mode);
+	var peer = editorUi.getServiceForName(createMode);
 	var ext = (peer != null) ? peer.extension : '.drawio';
 
 	var nameInput = document.createElement('input');
@@ -7115,6 +7127,13 @@ var CreateDialog = function(editorUi, title, createFn, cancelFn, dlgTitle, btnLa
 		buttons: buttons, logos: logos, footer: btns, cancel: cancelBtn, later: laterBtn, open: openBtn,
 		download: downloadButton, create: createBtn, language: languageElt, label: btnLabel};
 	this.container = div;
+
+	// The layout of Fusion in the Classic skin where the row openDialog is on
+	// (StartScreen.js; Fusion lays it out in SimpleOpen.js)
+	if (typeof editorUi.installOpenCreateLayout === 'function')
+	{
+		editorUi.installOpenCreateLayout(this);
+	}
 };
 
 /**
@@ -7179,6 +7198,12 @@ var PopupDialog = function(editorUi, url, pre, fallback, hideDialog)
 	mxUtils.write(div, mxResources.get('allowPopups'));
 	
 	this.container = div;
+
+	// The layout of the message of the theme (MessageTemplate.js)
+	if (editorUi != null && typeof editorUi.installMessageLayout === 'function')
+	{
+		editorUi.installMessageLayout(this, 'popup', arguments);
+	}
 };
 
 /**
@@ -8354,7 +8379,7 @@ var LinkDialog = function(editorUi, initialValue, btnLabel, fn, showPages,
 					{
 						// Resolve the action key (e.g. "fadeIn") to its
 						// human-readable, capitalized, localized label
-						// via the schema catalogue ("Fade In"). Falls
+						// via the schema catalogue ("Fade in"). Falls
 						// back to the raw key only if the schema is
 						// unknown for some reason. `schema.labelKey`
 						// overrides the default key→resource lookup
@@ -8891,7 +8916,7 @@ function installCustomActionStyles()
 			'border-top:6px solid light-dark(var(--field-color), var(--dark-field-color))}',
 		'.geTagPickerHeader{padding:10px 14px 6px;font-weight:600;',
 			'color:light-dark(var(--strong-text-color), var(--dark-strong-text-color));font-size:12px;',
-			'letter-spacing:.02em;text-transform:uppercase;opacity:.8}',
+			'opacity:.8}',
 		'.geTagPickerEmpty{padding:14px 18px;',
 			'color:light-dark(var(--faint-text-color), var(--dark-faint-text-color));font-style:italic;text-align:center}',
 		'.geTagPickerFooter{padding:4px;',
@@ -8951,7 +8976,7 @@ function installCustomActionStyles()
 		'.geLayerPickerRowLabel{flex:1;white-space:nowrap;',
 			'overflow:hidden;text-overflow:ellipsis}',
 
-		// Destructive picker entry (e.g. "Delete All" at the bottom of
+		// Destructive picker entry (e.g. "Delete all" at the bottom of
 		// the AnimationDialog picker). Most browsers only honor `color`
 		// on <option> — that's fine, the red text is the cue.
 		'option.geDeleteOpt{color:light-dark(#d70015,#ff453a);font-weight:500}',
@@ -10573,36 +10598,36 @@ CustomActionDialog.SCHEMAS = {
 	show:        {label: 'Show',          icon: 'visibility', selector: true, allowLayers: true},
 	hide:        {label: 'Hide',          icon: 'visibility_off', selector: true, allowLayers: true},
 	select:      {label: 'Select',        icon: 'select', selector: true, allowLayers: true},
-	scroll:      {label: 'Scroll To',     icon: 'jump_to_element', selector: true, allowLayers: true,
+	scroll:      {label: 'Scroll to',     icon: 'jump_to_element', selector: true, allowLayers: true,
 		fields: [{name: 'border', type: 'number', placeholder: '0', width: 36, label: '',
 			titleKey: 'border', title: 'Border'},
 		         {name: 'smooth', type: 'checkbox',
 			labelKey: 'transition', label: 'Transition'}]},
 	// labelKey: the plain `opacity` resource reads "Opacity", which is the
 	// property rather than the action; the picker, step list and link
-	// summary all show "Set Opacity" instead.
-	opacity:     {label: 'Set Opacity',   labelKey: 'setOpacity',
+	// summary all show "Set opacity" instead.
+	opacity:     {label: 'Set opacity',   labelKey: 'setOpacity',
 		icon: 'opacity', selector: true, allowLayers: true,
 		fields: [{name: 'value', type: 'number', min: 0, max: 1, step: 0.1, def: '1',
 			width: 50, label: '', titleKey: 'opacity', title: 'Opacity'}]},
-	fadeIn:      {label: 'Fade In',       icon: 'transition_fade', selector: true, allowLayers: true,
+	fadeIn:      {label: 'Fade in',       icon: 'transition_fade', selector: true, allowLayers: true,
 		fields: [{name: 'delay', type: 'number', min: 0, step: 100, width: 50,
 			placeholder: '400', label: 'ms',
 			titleKey: 'duration', title: 'Duration (ms)'}]},
-	fadeOut:     {label: 'Fade Out',      icon: 'transition_dissolve', selector: true, allowLayers: true,
+	fadeOut:     {label: 'Fade out',      icon: 'transition_dissolve', selector: true, allowLayers: true,
 		fields: [{name: 'delay', type: 'number', min: 0, step: 100, width: 50,
 			placeholder: '400', label: 'ms',
 			titleKey: 'duration', title: 'Duration (ms)'}]},
-	fadeTo:      {label: 'Fade To',       icon: 'invert_colors', selector: true, allowLayers: true,
+	fadeTo:      {label: 'Fade to',       icon: 'invert_colors', selector: true, allowLayers: true,
 		fields: [{name: 'value', type: 'number', min: 0, max: 1, step: 0.1, def: '0.5',
 			width: 50, label: '', titleKey: 'opacity', title: 'Opacity'},
 		         {name: 'delay', type: 'number', min: 0, step: 100, width: 50,
 			placeholder: '400', label: 'ms',
 			titleKey: 'duration', title: 'Duration (ms)'}]},
-	wipeIn:      {label: 'Wipe In',       icon: 'arrow_right_alt', selector: true, allowLayers: true},
-	wipeOut:     {label: 'Wipe Out',      icon: 'arrow_left_alt', selector: true, allowLayers: true},
-	popIn:       {label: 'Pop In',        icon: 'open_in_full', selector: true, allowLayers: true},
-	popOut:      {label: 'Pop Out',       icon: 'close_fullscreen', selector: true, allowLayers: true},
+	wipeIn:      {label: 'Wipe in',       icon: 'arrow_right_alt', selector: true, allowLayers: true},
+	wipeOut:     {label: 'Wipe out',      icon: 'arrow_left_alt', selector: true, allowLayers: true},
+	popIn:       {label: 'Pop in',        icon: 'open_in_full', selector: true, allowLayers: true},
+	popOut:      {label: 'Pop out',       icon: 'close_fullscreen', selector: true, allowLayers: true},
 	highlight:   {label: 'Highlight',     icon: 'highlight', selector: true, allowLayers: true,
 		// Native <input type="color"> can't be empty / placeholder, so
 		// we pre-fill with mxGraph's default highlight color
@@ -10634,7 +10659,7 @@ CustomActionDialog.SCHEMAS = {
 	// Toggles key between value and defaultValue (an empty default removes
 	// the key so the stylesheet default applies); with value left empty the
 	// legacy 0 ↔ 1 boolean toggle runs (Graph.nextToggleStyleValue).
-	toggleStyle: {label: 'Toggle Style',  icon: 'format_paint', selector: true, allowLayers: true,
+	toggleStyle: {label: 'Toggle style',  icon: 'format_paint', selector: true, allowLayers: true,
 		fields: [{name: 'key',          type: 'text', placeholderKey: 'enterStyleKey',
 			placeholder: 'Enter style key...', width: 90, label: '',
 			titleKey: 'property', title: 'Key', styleKey: true},
@@ -10657,7 +10682,7 @@ CustomActionDialog.SCHEMAS = {
 	// `grow: true` lets the URL field take the free width of the row
 	// instead of a fixed 80px box at the right edge, which cut the
 	// placeholder and any link down to a few characters (Kym, 2026-09-25).
-	open:        {label: 'Open Link',     icon: 'link', noSelector: true,
+	open:        {label: 'Open link',     icon: 'link', noSelector: true,
 		primary: {name: 'value', type: 'text', grow: true,
 			placeholderKey: 'openLinkPlaceholder',
 			placeholder: 'https://… or data:page/id,…', label: '',
@@ -10718,7 +10743,7 @@ var RevisionDialog = function(editorUi, revs, restoreFn)
 	// positioned, so the title must keep this margin to stay aligned with them
 	var title = document.createElement('h3');
 	title.style.marginTop = '3px';
-	mxUtils.write(title, mxResources.get('revisionHistory'));
+	mxUtils.write(title, mxResources.get('versionHistory'));
 	div.appendChild(title);
 	
 	var list = document.createElement('div');
@@ -13281,11 +13306,18 @@ var FindWindow = function(ui, x, y, w, h, withReplace)
 	var graph = ui.editor.graph;
 	var lastSearch = null;
 	var lastFound = null;
+	//Position of lastFound in the cells of its page in the order of
+	//getDescendants and its page (see search)
+	var lastFoundIndex = null;
+	var lastFoundPage = null;
 	var lastSearchSuccessful = false;
 	var allChecked = false;
 	var lblMatch = null;
 	var lblMatchPos = 0;
+	var nextMatch = null;
 	var searchThread = null;
+	var shapeKindTokens = Object.create(null);
+	var allPagesBefore = null;
 	var notFoundColor = 'light-dark(var(--error-background-color), ' +
 		'var(--dark-error-background-color))';
 	
@@ -13333,12 +13365,174 @@ var FindWindow = function(ui, x, y, w, h, withReplace)
 	regexInput.style.marginRight = '4px';
 	div.appendChild(regexInput);
 	
+	//The labels of the checkboxes click the checkbox of their own window, as
+	//Find and Find/Replace have the same IDs (a label for the ID would click
+	//the checkbox of the window that was created first). Next to the checkbox,
+	//as Fusion moves each checkbox and what follows it into a row. The label
+	//names its checkbox (aria-labelledby) by an ID of this window, so that
+	//screen readers and the tooltips of Fusion keep its name.
+	function addCheckboxLabel(input, label)
+	{
+		FindWindow.labelCount = (FindWindow.labelCount || 0) + 1;
+		label.setAttribute('id', 'geFindWinLabel' + FindWindow.labelCount);
+		input.setAttribute('aria-labelledby', label.getAttribute('id'));
+
+		mxEvent.addListener(label, 'click', function()
+		{
+			if (!input.disabled)
+			{
+				input.click();
+			}
+		});
+	};
+
 	var regexLabel = document.createElement('label');
-	regexLabel.setAttribute('for', 'geFindWinRegExChck');
+	addCheckboxLabel(regexInput, regexLabel);
 	div.appendChild(regexLabel);
 	mxUtils.write(regexLabel, mxResources.get('regularExpression'));
 	div.appendChild(regexLabel);
-	
+
+	//Shape Type (Find Shape … in Diagram of the omnibox, see doSearch) takes
+	//the place of the regular expression: Find then searches the shapes of the
+	//kind that the words name (eg. ellipse), not the labels. In a span, as
+	//Fusion moves each checkbox of the window into a row of its own.
+	var shapeKindSpan = document.createElement('span');
+	shapeKindSpan.style.display = 'none';
+	div.appendChild(shapeKindSpan);
+
+	//The checkbox is in its label, as Find and Find/Replace have the same IDs
+	//(see addCheckboxLabel)
+	var shapeKindLabel = document.createElement('label');
+	shapeKindSpan.appendChild(shapeKindLabel);
+
+	var shapeKindInput = document.createElement('input');
+	shapeKindInput.setAttribute('id', 'geFindWinShapeTypeChck');
+	shapeKindInput.setAttribute('type', 'checkbox');
+	shapeKindInput.style.marginRight = '4px';
+	shapeKindLabel.appendChild(shapeKindInput);
+	mxUtils.write(shapeKindLabel, mxResources.get('shapeType', null, 'Shape type'));
+
+	//Shows Shape Type in place of the regular expression and checks it, or
+	//hides it. All Pages is checked while it is shown, as the omnibox counts
+	//the shapes of all pages, and restored after.
+	function setShapeKind(value)
+	{
+		value = value && !withReplace && typeof ui.getShapeKindWords === 'function';
+		var shown = shapeKindSpan.style.display != 'none';
+
+		if (value != shown || value != shapeKindInput.checked)
+		{
+			if (value != shown)
+			{
+				shapeKindSpan.style.display = (value) ? '' : 'none';
+				regexInput.style.display = (value) ? 'none' : '';
+				regexLabel.style.display = (value) ? 'none' : '';
+
+				if (value)
+				{
+					allPagesBefore = allPagesInput.checked;
+					allPagesInput.checked = ui.pages != null && ui.pages.length > 1;
+				}
+				else if (allPagesBefore != null)
+				{
+					allPagesInput.checked = allPagesBefore && ui.pages != null && ui.pages.length > 1;
+					allPagesBefore = null;
+				}
+			}
+
+			shapeKindInput.checked = value;
+			shapeKindTokens = Object.create(null);
+			lastSearch = null;
+			lastFound = null;
+			allChecked = false;
+		}
+	};
+
+	//Returns the words of the kind of shape that Find searches (see
+	//EditorUi.getShapeKindWords, empty if the field has none), or null if
+	//Shape Type is not checked
+	function getShapeKindWords(searchStr)
+	{
+		return (shapeKindSpan.style.display != 'none' && shapeKindInput.checked) ?
+			(ui.getShapeKindWords(searchStr) || []) : null;
+	};
+
+	//Returns the hidden tags of the page whose cells the graph that is
+	//searched holds (see EditorUi.getShapeKindHiddenTags), as the cells that
+	//they hide are not shown once their page is selected
+	var shapeKindRoot = null;
+	var shapeKindPage = null;
+
+	function getShapeKindHiddenTags()
+	{
+		var root = graph.model.getRoot();
+
+		if (graph == ui.editor.graph)
+		{
+			return graph.hiddenTags;
+		}
+		else if (root != shapeKindRoot)
+		{
+			shapeKindRoot = root;
+			shapeKindPage = null;
+
+			for (var i = 0; ui.pages != null && i < ui.pages.length; i++)
+			{
+				if (ui.pages[i].root == root)
+				{
+					shapeKindPage = ui.pages[i];
+
+					break;
+				}
+			}
+		}
+
+		return (shapeKindPage != null) ? ui.getShapeKindHiddenTags(shapeKindPage) : null;
+	};
+
+	//Returns whether the given cell of the graph that is searched (the graph
+	//of another page too) is a shape of the kind that the given words name,
+	//as the omnibox counts them (see EditorUi.findShapesOfKind). In a group
+	//that is entered, only its cells count, as search can select only them.
+	function isShapeKind(cell, words)
+	{
+		var root = (graph == ui.editor.graph) ? graph.view.currentRoot : null;
+		root = (root != null) ? root : graph.model.getRoot();
+		var result = false;
+
+		if (cell != root && graph.model.isVertex(cell) &&
+			ui.isShapeKindFindable(cell, root, getShapeKindHiddenTags()))
+		{
+			var style = (typeof cell.style === 'string') ? cell.style : '';
+
+			if (shapeKindTokens[style] == null)
+			{
+				shapeKindTokens[style] = ui.getShapeKindTokens(style);
+			}
+
+			result = ui.isShapeKindMatch(shapeKindTokens[style], words);
+		}
+
+		return result;
+	};
+
+	//Returns whether Regular Expression applies: it is hidden while Shape
+	//Type is shown in its place and keeps its state for after
+	function isRegex()
+	{
+		return regexInput.checked && shapeKindSpan.style.display == 'none';
+	};
+
+	mxEvent.addListener(shapeKindInput, 'change', function()
+	{
+		lastSearch = null;
+		lastFound = null;
+		allChecked = false;
+		countLabel.innerText = '';
+		searchInput.style.backgroundColor = '';
+		searchInput.focus();
+	});
+
     var help = ui.menus.createHelpLink('https://www.drawio.com/doc/faq/find-shapes');
     help.style.position = 'relative';
     help.style.marginLeft = '6px';
@@ -13361,7 +13555,7 @@ var FindWindow = function(ui, x, y, w, h, withReplace)
 	div.appendChild(allPagesInput);
 	
 	var allPagesLabel = document.createElement('label');
-	allPagesLabel.setAttribute('for', 'geFindWinAllPagesChck');
+	addCheckboxLabel(allPagesInput, allPagesLabel);
 	div.appendChild(allPagesLabel);
 	mxUtils.write(allPagesLabel, mxResources.get('allPages'));
 	div.appendChild(allPagesLabel);
@@ -13395,7 +13589,40 @@ var FindWindow = function(ui, x, y, w, h, withReplace)
 		return mxUtils.trim(label.replace(/[\x00-\x1F\x7F-\x9F]|\s+/g, ' ')).toLowerCase();
 	};
 
-	function testMeta(re, cell, search)
+	//Returns the lowercase name of the shape of the given cell with the given
+	//style, eg. ellipse, mxgraph.flowchart.decision or connector. The default
+	//shape of vertices (label) is named by the named style at the start of the
+	//style of the cell (eg. text or group), else rectangle if it has a fill or
+	//stroke, else null.
+	function getShapeName(cell, style)
+	{
+		var shape = (style != null) ? style[mxConstants.STYLE_SHAPE] : null;
+
+		if (shape == mxConstants.SHAPE_LABEL && graph.model.isVertex(cell))
+		{
+			var first = String(graph.model.getStyle(cell) || '').split(';')[0];
+
+			if (first.length > 0 && first.indexOf('=') < 0)
+			{
+				shape = first;
+			}
+			else if (mxUtils.getValue(style, mxConstants.STYLE_FILLCOLOR,
+				mxConstants.NONE) != mxConstants.NONE ||
+				mxUtils.getValue(style, mxConstants.STYLE_STROKECOLOR,
+				mxConstants.NONE) != mxConstants.NONE)
+			{
+				shape = mxConstants.SHAPE_RECTANGLE;
+			}
+			else
+			{
+				shape = null;
+			}
+		}
+
+		return (shape != null) ? String(shape).toLowerCase() : null;
+	};
+
+	function testMeta(re, cell, search, style)
 	{
 		//Plain search matches the full ID only since short search terms
 		//would otherwise match most generated IDs
@@ -13409,7 +13636,20 @@ var FindWindow = function(ui, x, y, w, h, withReplace)
 			}
 		}
 
-		if (typeof cell.value === 'object' && cell.value.attributes != null)
+		//Plain search matches the full name of the shape or the last part of
+		//the name of a stencil (decision for mxgraph.flowchart.decision) as
+		//for IDs (Kym, 15 December 2026: Find did not find shapes by their
+		//type, eg. rectangle). No style skips the shape.
+		var shape = getShapeName(cell, style);
+
+		if (shape != null && ((re == null && (shape == search ||
+			shape.substring(shape.lastIndexOf('.') + 1) == search)) ||
+			(re != null && re.test(shape))))
+		{
+			return true;
+		}
+
+		if (cell.value != null && typeof cell.value === 'object' && cell.value.attributes != null)
 		{
 			var attrs = cell.value.attributes;
 			
@@ -13513,6 +13753,7 @@ var FindWindow = function(ui, x, y, w, h, withReplace)
 	{
 		//Supersedes a pending search while typing
 		window.clearTimeout(searchThread);
+		enterPending = false;
 		replAllNotif.innerText = '';
 		var cells = graph.model.getDescendants(graph.model.getRoot());
 
@@ -13522,8 +13763,17 @@ var FindWindow = function(ui, x, y, w, h, withReplace)
 		}
 
 		var searchStr = searchInput.value.toLowerCase();
-		var re = (regexInput.checked) ? new RegExp(searchStr) : null;
+		var words = getShapeKindWords(searchStr);
+		var re = (words == null && isRegex()) ? new RegExp(searchStr) : null;
 		var firstMatch = null;
+
+		//Position in the label of the last match (lastFound) where the search
+		//goes on in that label (see sameCell below), read before the cells in
+		//front of it that match set lblMatchPos, and the next match there that
+		//Replace/Find found in the label before its replacement
+		var lastMatchPos = lblMatchPos;
+		var next = nextMatch;
+		nextMatch = null;
 		lblMatch = null;
 		
 		if (lastSearch != searchStr)
@@ -13534,6 +13784,13 @@ var FindWindow = function(ui, x, y, w, h, withReplace)
 		}
 
 		var active = lastFound == null;
+
+		//Where the last match was deleted (eg. with Delete after Find), the
+		//search goes on at its place on its page, as no cell of the page is the
+		//last match. Tolerance: other cells that were added or removed in front
+		//of it since move this place by their number.
+		var removed = !active && lastFoundIndex != null && lastFoundPage == ui.currentPage &&
+			graph == ui.editor.graph && !graph.model.contains(lastFound.cell);
 		
 		if (searchStr.length > 0)
 		{
@@ -13609,6 +13866,13 @@ var FindWindow = function(ui, x, y, w, h, withReplace)
 			
 			for (i = 0; i < cells.length; i++)
 			{
+				//The cells after the place of a deleted last match, or before
+				//it backwards (cells is reversed)
+				if (removed && !active)
+				{
+					active = (backwards) ? cells.length - 1 - i < lastFoundIndex : i >= lastFoundIndex;
+				}
+
 				var state = graph.view.getState(cells[i]);
 
 				//Cells on other pages and inside collapsed containers have
@@ -13635,7 +13899,27 @@ var FindWindow = function(ui, x, y, w, h, withReplace)
 					active = active || isLastFound;
 				}
 							
-				if (state != null && state.cell.value != null && (active || firstMatch == null) &&
+				//Shape Type finds the shapes of a kind, not the labels
+				if (words != null)
+				{
+					if (state != null && (active || firstMatch == null) &&
+						isShapeKind(state.cell, words))
+					{
+						if (active)
+						{
+							firstMatch = state;
+
+							break;
+						}
+						else if (firstMatch == null)
+						{
+							firstMatch = state;
+						}
+					}
+				}
+				//Cells without a value (eg. connectors drawn with the mouse)
+				//have an empty label and are found by their ID or shape
+				else if (state != null && (active || firstMatch == null) &&
 					(graph.model.isVertex(state.cell) || graph.model.isEdge(state.cell)))
 				{
 					var label = getSearchLabel(state);
@@ -13644,30 +13928,76 @@ var FindWindow = function(ui, x, y, w, h, withReplace)
 					//Continues in the label of the last match after a replace
 					//without matching its data and ID again
 					var sameCell = trySameCell && withReplace && isLastFound;
+					var sameRegex = sameCell && re != null;
+					var rest = null;
 
-					if (sameCell)
+					if (sameRegex && next != null)
 					{
-						label = label.substr(lblMatchPos);
-						lblPosShift = lblMatchPos;
+						rest = [next.text];
+						rest.index = next.index;
 					}
-					
+					else if (sameRegex)
+					{
+						//Matches the whole label from the end of the last match
+						//as a global match does, so that anchors (eg. ^ or \b)
+						//and lookbehinds keep their meaning (in the rest of the
+						//label, ^ matched again after the empty start of the
+						//label was replaced with a prefix, up to 100 times)
+						var nextRe = new RegExp(re.source, 'g');
+						nextRe.lastIndex = lastMatchPos;
+						rest = nextRe.exec(label);
+
+						//An empty match at the end of the last match (eg. of ^$
+						//in an empty label or one that was replaced with nothing)
+						//is the last match again: the search goes on from the
+						//next character as in a global match (exec finds nothing
+						//past the end of the label). Tolerance: an empty match
+						//right after a match that is not empty is skipped as well
+						//(Replace/Find finds it with findNextMatch).
+						if (rest != null && rest[0].length == 0 && rest.index == lastMatchPos)
+						{
+							nextRe.lastIndex = lastMatchPos + 1;
+							rest = nextRe.exec(label);
+						}
+					}
+					else if (sameCell)
+					{
+						label = label.substr(lastMatchPos);
+						lblPosShift = lastMatchPos;
+					}
+
 					var checkMeta = !sameCell && (replaceInput == null || replaceInput.value == '');
+
+					//Replace/Find and Replace All (trySameCell) change labels
+					//only and skip the names of shapes, which would otherwise
+					//be counted as replaced and use up the safeguard
+					var metaStyle = (trySameCell) ? null : state.style;
 					
-					if ((re == null && ((label.indexOf(searchStr) >= 0) ||
-						(checkMeta && testMeta(re, state.cell, searchStr)))) ||
+					if ((sameRegex) ? rest != null : ((re == null && ((label.indexOf(searchStr) >= 0) ||
+						(checkMeta && testMeta(re, state.cell, searchStr, metaStyle)))) ||
 						(re != null && (re.test(label) || (checkMeta &&
-						testMeta(re, state.cell, searchStr)))))
+						testMeta(re, state.cell, searchStr, metaStyle))))))
 					{
 						if (withReplace)
 						{
 							if (re != null)
 							{
-								var result = label.match(re);
+								var result = (sameRegex) ? rest : label.match(re);
 
 								if (result != null && result.length > 0)
 								{
 									lblMatch = result[0].toLowerCase();
 									lblMatchPos = lblPosShift + result.index + lblMatch.length;
+								}
+								else
+								{
+									//A match of the data, ID or shape only has no
+									//match in the label, also where an earlier cell
+									//of this scan had one, which Replace changed in
+									//this label (eg. ^ellipse found the ellipse by
+									//its shape and changed "My ellipse" to "My ")
+									lblMatch = null;
+									lblMatchPos = lblPosShift + label.length;
 								}
 							}
 							else
@@ -13704,6 +14034,13 @@ var FindWindow = function(ui, x, y, w, h, withReplace)
 			}
 			
 			lastFound = firstMatch;
+			lastFoundPage = ui.currentPage;
+			lastFoundIndex = mxUtils.indexOf(cells, firstMatch.cell);
+
+			if (backwards && lastFoundIndex >= 0)
+			{
+				lastFoundIndex = cells.length - 1 - lastFoundIndex;
+			}
 
 			//Expands collapsed containers to reveal the match
 			if (graph.view.getState(lastFound.cell) == null)
@@ -13770,11 +14107,17 @@ var FindWindow = function(ui, x, y, w, h, withReplace)
 	};
 
 	//Returns true if the given cell is counted as a match in the given graph
-	//using the same conditions as search
-	function isMatch(cell, re, searchStr)
+	//using the same conditions as search (words of Shape Type, see
+	//getShapeKindWords)
+	function isMatch(cell, re, searchStr, words)
 	{
 		var model = graph.model;
 		var state = graph.view.getState(cell);
+
+		if (words != null)
+		{
+			return isShapeKind(cell, words);
+		}
 
 		if (state == null && (model.isVertex(cell) || model.isEdge(cell)))
 		{
@@ -13787,15 +14130,15 @@ var FindWindow = function(ui, x, y, w, h, withReplace)
 			}
 		}
 
-		if (state != null && cell.value != null &&
-			(model.isVertex(cell) || model.isEdge(cell)))
+		//Cells without a value are counted by their ID or shape as in search
+		if (state != null && (model.isVertex(cell) || model.isEdge(cell)))
 		{
 			var label = getSearchLabel(state);
 			var checkMeta = replaceInput == null || replaceInput.value == '';
 
 			return (re == null) ? (label.indexOf(searchStr) >= 0 ||
-				(checkMeta && testMeta(re, cell, searchStr))) :
-				(re.test(label) || (checkMeta && testMeta(re, cell, searchStr)));
+				(checkMeta && testMeta(re, cell, searchStr, state.style))) :
+				(re.test(label) || (checkMeta && testMeta(re, cell, searchStr, state.style)));
 		}
 
 		return false;
@@ -13812,7 +14155,8 @@ var FindWindow = function(ui, x, y, w, h, withReplace)
 		{
 			if (searchStr.length > 0)
 			{
-				var re = (regexInput.checked) ? new RegExp(searchStr) : null;
+				var words = getShapeKindWords(searchStr);
+				var re = (words == null && isRegex()) ? new RegExp(searchStr) : null;
 				var pages = (allPagesInput.checked && ui.pages != null &&
 					ui.pages.length > 1) ? ui.pages : [ui.currentPage];
 				var current = 0;
@@ -13838,7 +14182,7 @@ var FindWindow = function(ui, x, y, w, h, withReplace)
 
 						for (var j = 0; j < cells.length; j++)
 						{
-							if (isMatch(cells[j], re, searchStr))
+							if (isMatch(cells[j], re, searchStr, words))
 							{
 								total++;
 
@@ -13908,6 +14252,7 @@ var FindWindow = function(ui, x, y, w, h, withReplace)
 	var resetBtn = mxUtils.button(mxResources.get('reset'), function()
 	{
 		window.clearTimeout(searchThread);
+		enterPending = false;
 		replAllNotif.innerText = '';
 		searchInput.value = '';
 		searchInput.style.backgroundColor = '';
@@ -13921,6 +14266,7 @@ var FindWindow = function(ui, x, y, w, h, withReplace)
 		lastFound = null;
 		lastSearch = null;
 		allChecked = false;
+		setShapeKind(false);
 		countLabel.innerText = '';
 		searchInput.focus();
 	});
@@ -13992,71 +14338,6 @@ var FindWindow = function(ui, x, y, w, h, withReplace)
 	{
 		btnsCont.style.textAlign = 'center';
 
-		function replaceInLabel(str, substr, newSubstr, startIndex, style)
-		{
-			if (style == null || style['html'] != '1')
-			{
-				var replStart = str.toLowerCase().indexOf(substr, startIndex);
-				return replStart < 0? str : str.substr(0, replStart) + newSubstr + str.substr(replStart + substr.length);
-			}
-			
-			var origStr = str;
-			substr = mxUtils.htmlEntities(substr, false, false, false);
-			var tagPos = [];
-			
-			//Original position (startIndex) counts for \n which is removed when tags are removed, so handle <br> separately
-			// The same for block level elements which are replaced by \n
-			str = str.replace(/<br>/ig, '\n').replace(/(\s|\S)(<(BLOCKQUOTE|DIV|H1|H2|H3|H4|H5|H6|OL|P|PRE|TABLE|UL)[^>]*>)/ig, '$1\n$2');
-
-			//Positions of the tags only since a < in the text (eg. in the value
-			//of a placeholder) or in an attribute does not start a tag
-			var tags = [], tagRe = /<[^>]*>/g, tag;
-
-			while ((tag = tagRe.exec(str)) != null)
-			{
-				tagPos.push(tag.index);
-				tags.push(tag[0]);
-			}
-
-			str = str.replace(/<[^>]*>/g, '');
-			var lStr = str.toLowerCase();
-			var replStart = lStr.indexOf(substr, startIndex);
-			
-			if (replStart < 0)
-			{
-				return origStr;	
-			}
-			
-			var replEnd = replStart + substr.length;
-			var newSubstr = mxUtils.htmlEntities(newSubstr);
-			
-			//Tags within the replaced text is added before it
-			var newStr = str.substr(0, replStart) + newSubstr + str.substr(replEnd);
-			var tagDiff = 0;
-			
-			for (var i = 0; i < tagPos.length; i++)
-			{
-				if (tagPos[i] - tagDiff < replStart)
-				{
-					newStr = newStr.substr(0, tagPos[i]) + tags[i] + newStr.substr(tagPos[i]);
-				}
-				else if (tagPos[i] - tagDiff < replEnd)
-				{
-					var inPos = replStart + tagDiff;
-					newStr = newStr.substr(0, inPos) + tags[i] + newStr.substr(inPos);
-				}
-				else
-				{
-					var inPos = tagPos[i] + (newSubstr.length - substr.length);
-					newStr = newStr.substr(0, inPos) + tags[i] + newStr.substr(inPos);
-				}
-				
-				tagDiff += tags[i].length;
-			}
-			
-			return newStr.replace(/\n(<(BLOCKQUOTE|DIV|H1|H2|H3|H4|H5|H6|OL|P|PRE|TABLE|UL)[^>]*>)/ig, '$1').replace(/\n/g, '<br>');
-		};
-		
 		//Returns the cell and the name of the attribute that the placeholder
 		//with the given name shows in the label of the given cell as in
 		//Graph.replacePlaceholders, or null if it shows no attribute (eg.
@@ -14140,174 +14421,510 @@ var FindWindow = function(ui, x, y, w, h, withReplace)
 			return parts;
 		};
 
-		//Replaces the current match in the shown label of the given cell with
-		//placeholders where the text is stored: in the label template for text
-		//of the template and in the attribute that a placeholder shows for text
-		//of its value (like cells with a placeholder attribute). Matches in
-		//other values (eg. %id% or %date{...}%) or across the start or end of
-		//a value are not replaced since the label would lose its placeholders.
-		function replacePlaceholderMatch(cell, lbl, startIndex, style)
+		//Returns the position in the text b of each position in the text a and
+		//of its end, or null if the texts differ in more than the length of
+		//runs of spaces (eg. a blank line of an HTML label, which is two spaces
+		//in the search label and three in the text of the stored label, see
+		//replaceAllInParts). Tolerance: a position in a run of spaces is the
+		//same distance from the start of the run in b, at most its end.
+		function mapSpaces(a, b)
 		{
-			var html = graph.isHtmlLabelShown(cell);
-			var parts = getPlaceholderParts(cell, graph.convertValueToString(cell), html);
+			var map = [];
+			var i = 0;
+			var j = 0;
+
+			while (i < a.length)
+			{
+				if (a.charAt(i) == ' ' && b.charAt(j) == ' ')
+				{
+					var runA = i;
+					var runB = j;
+
+					while (a.charAt(i) == ' ')
+					{
+						i++;
+					}
+
+					while (b.charAt(j) == ' ')
+					{
+						j++;
+					}
+
+					for (var k = runA; k < i; k++)
+					{
+						map.push(Math.min(runB + k - runA, j));
+					}
+				}
+				else if (a.charAt(i) == b.charAt(j))
+				{
+					map.push(j);
+					i++;
+					j++;
+				}
+				else
+				{
+					return null;
+				}
+			}
+
+			map.push(j);
+
+			return (j == b.length) ? map : null;
+		};
+
+		//Returns an object like a global regular expression for replaceAllInParts
+		//whose only match is the given lowercase text at the given index of the
+		//given search label: the match of Replace and Replace/Find (lblMatch),
+		//which is thereby replaced where it is shown, never in a tag or an
+		//entity (eg. &amp;), and in the template or the attribute that shows
+		//it. The index and the text are those of the lowercase label, where a
+		//capital dotted I has two characters, and are mapped to the label with
+		//its case. It matches once, so that an empty match ends the loop of
+		//exec. Tolerance: where the text of the stored label differs from the
+		//search label in more than the length of runs of white space (see
+		//mapSpaces; eg. a comment with a >, whose rest is text of the stored
+		//label), there is no match and the label is not changed.
+		function createSingleMatch(index, text, label)
+		{
+			return {lastIndex: 0, exec: function(str)
+			{
+				var match = null;
+				var lower = str.toLowerCase();
+				var map = (this.lastIndex <= index && label.substring(index,
+					index + text.length) == text) ? mapSpaces(label, lower) : null;
+
+				if (map != null)
+				{
+					//The start and end of the match in the label with its case
+					//(-1 inside a character whose lowercase is longer)
+					var from = map[index];
+					var to = map[index + text.length];
+					var start = -1;
+					var end = -1;
+
+					for (var i = 0, pos = 0; i <= str.length && pos <= to; i++)
+					{
+						start = (pos == from) ? i : start;
+						end = (pos == to) ? i : end;
+						pos += (i < str.length) ? str.charAt(i).toLowerCase().length : 1;
+					}
+
+					if (start >= 0 && end >= 0)
+					{
+						match = [str.substring(start, end)];
+						match.index = start;
+					}
+				}
+
+				this.lastIndex = Infinity;
+
+				return match;
+			}};
+		};
+
+		//Returns the text of the given HTML label (see getLabelTokens) with the
+		//line ends that the HTML parser reads
+		function getHtmlLabelText(label)
+		{
+			return getLabelTokens(label, true).text.replace(/\r\n?/g, '\n');
+		};
+
+		//Replaces the current match in the label of the cell of the given
+		//state. Changes only the label like an in-place edit so that the data,
+		//link and tooltip of cells with an XML value are kept. Returns true if
+		//the label (or the attribute that it shows) was changed.
+		function replaceMatch(state)
+		{
+			var label = graph.getLabel(state.cell);
+
+			//Regular expressions that match only the data have no match. HTML
+			//labels with text that the sanitizer removes or changes are not
+			//changed (eg. a script, also one with only white space, which the
+			//search label of the stored label collapses with the white space
+			//next to it, where Find shows the text without the script).
+			return lblMatch != null && (state.style == null || state.style['html'] != '1' ||
+				getHtmlLabelText(label) == getHtmlLabelText(graph.sanitizeHtml(label))) &&
+				replaceAllInCell(state.cell, createSingleMatch(lblMatchPos - lblMatch.length,
+				lblMatch, getSearchLabel(state))) > 0;
+		};
+
+		//Returns the match after the given position in the given search label
+		//(see getSearchLabel) as a global replace finds it: from the end of the
+		//last match, from the next character after an empty match.
+		function findNextMatch(label, pos, empty)
+		{
+			var str = searchInput.value.toLowerCase();
+
+			if (regexInput.checked)
+			{
+				var re = new RegExp(str, 'g');
+				re.lastIndex = (empty) ? pos + 1 : pos;
+				var match = re.exec(label);
+
+				return (match != null) ? {index: match.index, text: match[0]} : null;
+			}
+			else
+			{
+				var index = label.indexOf(str, pos);
+
+				return (index >= 0) ? {index: index, text: str} : null;
+			}
+		};
+
+		//Replaces each match of the given global regular expression in the text
+		//of a label with the given value in a single pass, as a global replace
+		//of a string does: empty matches advance by one character and the
+		//replacement is never searched again. The text is the search label of
+		//Find with its case (see getSearchLabel). In HTML labels the text is
+		//that of the text nodes, the value is escaped, a match never takes a
+		//part of a tag or an entity (eg. &amp;) and tags in a match are kept
+		//after the replacement (line breaks and blocks are white space). The
+		//label is given as its parts (see getPlaceholderParts): matches across
+		//parts and in parts that are not editable are not replaced. Returns the
+		//new text of each part (null if it has no replaced match) and the
+		//number of replaced matches of each part. Tolerance: the text of an
+		//HTML label is read from the stored label (Find reads the sanitized
+		//label, eg. without the text of a script). Replace and Replace/Find
+		//give a single match as re (see createSingleMatch).
+		function replaceAllInParts(texts, editable, re, value, html)
+		{
+			var label = texts.join('');
+			var lt = getLabelTokens(label, html);
+			var tokens = lt.tokens;
+			var starts = lt.starts;
+			var decoded = lt.text;
+			var tokenOf = lt.tokenOf;
+
+			//The first and last token of each character of the search label,
+			//where control characters and runs of white space are a space
+			var text = '';
+			var first = [];
+			var last = [];
+			var spaceRe = /[\x00-\x1F\x7F-\x9F]|\s+/g;
+			var space = null;
+
+			for (var k = 0; k < decoded.length; k = spaceRe.lastIndex)
+			{
+				spaceRe.lastIndex = k;
+				space = spaceRe.exec(decoded);
+				var end = (space != null) ? space.index : decoded.length;
+
+				for (; k < end; k++)
+				{
+					text += decoded.charAt(k);
+					first.push(tokenOf[k]);
+					last.push(tokenOf[k]);
+				}
+
+				if (space == null)
+				{
+					break;
+				}
+
+				text += ' ';
+				first.push(tokenOf[k]);
+				last.push(tokenOf[spaceRe.lastIndex - 1]);
+			}
+
+			var from = text.length - mxUtils.ltrim(text).length;
+			var to = mxUtils.rtrim(text).length;
+			text = text.substring(from, to);
+			first = first.slice(from, to);
+			last = last.slice(from, to);
+
+			var result = {texts: [], counts: []};
+			var edits = [];
+			var bounds = [];
+
+			for (var i = 0, pos = 0; i < texts.length; i++)
+			{
+				bounds.push(pos);
+				pos += texts[i].length;
+				result.texts.push(null);
+				result.counts.push(0);
+				edits.push([]);
+			}
+
+			bounds.push(label.length);
+			re.lastIndex = 0;
+			var match = null;
+
+			while ((match = re.exec(text)) != null)
+			{
+				var a = (match.index < text.length) ? first[match.index] : ((text.length > 0) ?
+					last[text.length - 1] + 1 : 0);
+				var b = (match[0].length > 0) ? last[match.index + match[0].length - 1] + 1 : a;
+
+				//The part of the match, the first editable part of an empty match
+				//between parts
+				for (var i = 0; i < texts.length; i++)
+				{
+					if (editable[i] && bounds[i] <= starts[a] && starts[b] <= bounds[i + 1])
+					{
+						edits[i].push({start: starts[a], end: starts[a], text: value});
+
+						for (var j = a; j < b; j++)
+						{
+							if (tokens[j].length == 1 || tokens[j].charAt(0) != '<')
+							{
+								edits[i].push({start: starts[j], end: starts[j + 1], text: ''});
+							}
+						}
+
+						result.counts[i]++;
+
+						break;
+					}
+				}
+
+				if (match[0].length == 0)
+				{
+					re.lastIndex++;
+				}
+			}
+
+			for (var i = 0; i < texts.length; i++)
+			{
+				if (result.counts[i] > 0)
+				{
+					var pos = bounds[i];
+					var str = '';
+
+					for (var j = 0; j < edits[i].length; j++)
+					{
+						str += label.substring(pos, edits[i][j].start) + edits[i][j].text;
+						pos = edits[i][j].end;
+					}
+
+					result.texts[i] = str + label.substring(pos, bounds[i + 1]);
+				}
+			}
+
+			return result;
+		};
+
+		//Returns the tags, entities and characters of the given label (tokens),
+		//the start of each token in the label and the length of the label
+		//(starts), the text of the label with its case (text) and the token of
+		//each character of the text (tokenOf). In HTML labels the text is that
+		//of the text nodes, where line breaks and blocks are a newline, and a
+		//tag ends after its quoted attribute values, which may contain a >. A
+		//quote starts a value only after a = so that each character has one
+		//parse; comments and tags with a value whose quote is not closed end
+		//at the first >. Unknown entities are characters as in the text of the
+		//label.
+		function getLabelTokens(label, html)
+		{
+			var tokens = [];
+			var starts = [];
+			var decoded = '';
+			var tokenOf = [];
+
+			var tagRe = /<[a-z\/](?:[^>=]|=\s*"[^"]*"|=\s*'[^']*'|=(?!\s*["']))*>|<[a-z\/!][^>]*>/;
+			var all = (html) ? label.match(new RegExp(tagRe.source +
+				'|&(#\\d+|#x[\\da-f]+|[a-z][\\da-z]*);|[\\s\\S]', 'gi')) || [] : label.split('');
+
+			for (var i = 0, pos = 0; i < all.length; i++)
+			{
+				var t = all[i];
+
+				if (t.length > 1)
+				{
+					t = (t.charAt(0) != '<') ? mxUtils.decodeHtml(t) :
+						((/^<(br|blockquote|div|h[1-6]|ol|p|pre|table|ul)\b/i.test(t)) ? '\n' : '');
+				}
+
+				var chars = (t == all[i]) ? t.split('') : [t];
+
+				for (var j = 0; j < chars.length; j++)
+				{
+					var token = (chars.length > 1) ? chars[j] : all[i];
+
+					for (var k = 0; k < chars[j].length; k++)
+					{
+						tokenOf.push(tokens.length);
+					}
+
+					starts.push(pos);
+					tokens.push(token);
+					decoded += chars[j];
+					pos += token.length;
+				}
+			}
+
+			starts.push(label.length);
+
+			return {tokens: tokens, starts: starts, text: decoded, tokenOf: tokenOf};
+		};
+
+		//Replaces each match of the given global regular expression in the label
+		//of the given cell in a single pass (see replaceAllInParts). Changes only
+		//the label like an in-place edit so that the data, link and tooltip of
+		//cells with an XML value are kept, in a label with placeholders the text
+		//of the template and the attributes that it shows. An attribute is
+		//changed once, where it is first shown, as the other copies show the new
+		//value (attrs are the attributes that this Replace All changed). With no
+		//attrs (the single match of Replace and Replace/Find) the attribute is
+		//changed where the match is. Returns the number of replaced matches,
+		//which is 0 if nothing was changed.
+		function replaceAllInCell(cell, re, attrs)
+		{
+			var lbl = graph.getLabel(cell);
+			var style = graph.getCurrentCellStyle(cell);
+			var html = style != null && style['html'] == '1';
+			var value = (html) ? mxUtils.htmlEntities(replaceInput.value) : replaceInput.value;
+
+			//Cells with a placeholder attribute show and change an attribute of
+			//an ancestor in cellLabelChanged
+			if (!graph.isReplacePlaceholders(cell) || cell.getAttribute('placeholder') != null)
+			{
+				var result = replaceAllInParts([lbl], [true], re, value, html);
+
+				//Matches in the data or ID leave the label unchanged, which is
+				//not written back since hidden labels are empty here
+				if (result.texts[0] != null && result.texts[0] != lbl)
+				{
+					graph.cellLabelChanged(cell, result.texts[0]);
+
+					return result.counts[0];
+				}
+
+				return 0;
+			}
+
+			var shown = graph.isHtmlLabelShown(cell);
+			var parts = getPlaceholderParts(cell, graph.convertValueToString(cell), shown);
 			var texts = parts.map(function(part) { return part.text; });
-			var index = -1;
-			var text = null;
+			var count = 0;
 
 			//Hidden labels are empty here and dates may have changed
 			if (texts.join('') != lbl)
 			{
-				return;
+				return 0;
 			}
 
-			if (style == null || style['html'] != '1')
+			var result = replaceAllInParts(texts, parts.map(function(part, i)
 			{
-				var replStart = lbl.toLowerCase().indexOf(lblMatch, startIndex);
-				var replEnd = replStart + lblMatch.length;
-
-				for (var i = 0, start = 0; i < texts.length && replStart >= 0; i++)
+				return part.placeholder == null || (part.attr != null && (attrs == null ||
+					!attrs.concat(parts.slice(0, i).
+					map(function(p) { return p.attr; })).some(function(attr)
 				{
-					var end = start + texts[i].length;
+					return attr != null && attr.cell == part.attr.cell && attr.name == part.attr.name;
+				})));
+			}), re, value, html);
 
-					if (replStart >= start && replEnd <= end)
-					{
-						index = i;
-						text = texts[i].substring(0, replStart - start) +
-							((parts[i].value != null) ? mxUtils.htmlEntities(replaceInput.value) :
-							replaceInput.value) + texts[i].substring(replEnd - start);
+			//Writes the new template if the label then shows the new text, which
+			//is not the case if the replacement adds a placeholder or the text
+			//before a placeholder ends with %
+			var tmp = texts.slice();
+			var templateCount = 0;
 
-						break;
-					}
-
-					start = end;
+			for (var i = 0; i < parts.length; i++)
+			{
+				if (parts[i].placeholder == null && result.texts[i] != null)
+				{
+					tmp[i] = result.texts[i];
+					templateCount += result.counts[i];
 				}
 			}
-			else
+
+			var template = parts.map(function(part, i)
 			{
-				//Separates the parts with tags, which keep their position in the
-				//text, and compares the parts with the parts after replacing an
-				//empty match, which normalizes the line breaks in the same way,
-				//so that the part with the match is the only one that differs.
-				//A match across the end of a part moves the tag before the new
-				//text and changes two parts.
-				var sep = '<\uE000>';
+				return (part.placeholder != null) ? part.placeholder : tmp[i];
+			}).join('');
 
-				//Quotes in values from data sources are raw like in HTML that
-				//users typed, as replaceInLabel escapes the search text without
-				//quotes
-				var marked = parts.map(function(part, i)
+			if (templateCount > 0 && template != parts.map(function(part)
 				{
-					return (part.value != null) ? mxUtils.htmlEntities(
-						part.value, false, false) : texts[i];
-				}).join(sep);
-				var value = replaceInLabel(marked, lblMatch, replaceInput.value, startIndex, style);
-				var before = replaceInLabel(marked, '', '', 0, style).split(sep);
-				var after = value.split(sep);
-				var changed = [];
+					return (part.placeholder != null) ? part.placeholder : part.text;
+				}).join('') && graph.replacePlaceholders(cell, template,
+				null, null, shown) == tmp.join(''))
+			{
+				graph.cellLabelChanged(cell, template);
+				count += templateCount;
+			}
 
-				if (value != marked && before.length == texts.length && after.length == texts.length)
+			for (var i = 0; i < parts.length; i++)
+			{
+				var attr = parts[i].attr;
+
+				if (attr != null && result.texts[i] != null)
 				{
-					for (var i = 0; i < after.length; i++)
+					var stored = parts[i].text;
+					var text = result.texts[i];
+
+					//Values from data sources are text, so the new value is the
+					//text of the escaped part, whose only tags are line breaks
+					//(decodeHtml creates no elements)
+					if (parts[i].value != null)
 					{
-						if (after[i] != before[i])
+						stored = parts[i].value;
+						text = mxUtils.decodeHtml(text.replace(/<br>/g, '\n'));
+					}
+
+					if (text != stored && attr.cell.getAttribute(attr.name) == stored)
+					{
+						graph.setAttributeForCell(attr.cell, attr.name, Graph.zapGremlins(text));
+
+						if (attrs != null)
 						{
-							changed.push(i);
+							attrs.push(attr);
 						}
-					}
-				}
 
-				if (changed.length == 1)
-				{
-					index = changed[0];
-					text = after[index];
-				}
-			}
-
-			if (index >= 0 && parts[index].placeholder == null)
-			{
-				//Writes the new text into the template if the label then shows
-				//the new text, which is not the case if the replacement adds a
-				//placeholder or the text before a placeholder ends with %
-				var tmp = texts.slice();
-				tmp[index] = text;
-
-				var template = parts.map(function(part, i)
-				{
-					return (i == index) ? text : ((part.placeholder != null) ?
-						part.placeholder : part.text);
-				}).join('');
-
-				if (graph.replacePlaceholders(cell, template, null, null, html) == tmp.join(''))
-				{
-					graph.cellLabelChanged(cell, template);
-				}
-			}
-			else if (index >= 0 && parts[index].attr != null)
-			{
-				var attr = parts[index].attr;
-				var stored = parts[index].text;
-
-				//Values from data sources are text, so the new value is the text
-				//of the escaped part, whose only tags are the line breaks of
-				//replaceInLabel (decodeHtml creates no elements)
-				if (parts[index].value != null)
-				{
-					stored = parts[index].value;
-					text = mxUtils.decodeHtml(text.replace(/<br>/g, '\n'));
-				}
-
-				if (attr.cell.getAttribute(attr.name) == stored)
-				{
-					graph.setAttributeForCell(attr.cell, attr.name,
-						Graph.zapGremlins(text));
-				}
-			}
-		};
-
-		//Replaces the current match in the label of the given cell. Changes
-		//only the label like an in-place edit so that the data, link and
-		//tooltip of cells with an XML value are kept.
-		function replaceMatch(cell)
-		{
-			//Regular expressions that match only the data have no match
-			if (lblMatch != null)
-			{
-				var lbl = graph.getLabel(cell);
-				var startIndex = lblMatchPos - lblMatch.length;
-				var style = graph.getCurrentCellStyle(cell);
-
-				//Cells with a placeholder attribute show and change an attribute
-				//of an ancestor in cellLabelChanged below
-				if (graph.isReplacePlaceholders(cell) && cell.getAttribute('placeholder') == null)
-				{
-					replacePlaceholderMatch(cell, lbl, startIndex, style);
-				}
-				else
-				{
-					var value = replaceInLabel(lbl, lblMatch, replaceInput.value,
-						startIndex, style);
-
-					//Matches in the data or ID leave the label unchanged, which
-					//is not written back since hidden labels are empty here
-					if (value != lbl)
-					{
-						graph.cellLabelChanged(cell, value);
+						count += result.counts[i];
 					}
 				}
 			}
+
+			return count;
 		};
 
 		var replaceFindBtn = mxUtils.button(mxResources.get('replFind'), function()
 		{
 			try
 			{
-				if (graph.isEnabled() && lblMatch != null && lastFound != null)
+				//A match of the data, ID or shape only (no lblMatch) changes
+				//nothing and goes on to the next match
+				if (graph.isEnabled() && lastFound != null)
 				{
 					var cell = lastFound.cell;
-					
-					if (graph.isCellEditable(cell))
+
+					//The search goes on at the next match that a global replace
+					//finds in the label before the replacement, so that it never
+					//finds the replacement or a match that the replacement made
+					//(eg. ^ at the new start of the label), and at the next cell
+					//where there is none
+					if (lblMatch != null)
 					{
-						replaceMatch(cell);
+						var label = getSearchLabel(lastFound);
+						var start = lblMatchPos - lblMatch.length;
+						var next = findNextMatch(label, lblMatchPos, lblMatch.length == 0);
+
+						if (graph.isCellEditable(cell) && replaceMatch(lastFound) && next != null)
+						{
+							//In the new label it follows the text before the match,
+							//the replacement and the text between the two matches.
+							//Tolerance: where the label changed in front of it in
+							//another way too (eg. white space next to the replacement
+							//that collapses differently, or tags in the match, which
+							//are kept after the replacement), the search goes on in
+							//the new label from about there (see sameCell in search).
+							var before = mxUtils.ltrim((label.substring(0, start) + replaceInput.value +
+								label.substring(lblMatchPos, next.index)).replace(
+								/[\x00-\x1F\x7F-\x9F]|\s+/g, ' ')).toLowerCase();
+							var after = getSearchLabel(lastFound);
+							lblMatchPos = before.length;
+
+							if (after.substring(0, before.length) == before && after.substring(
+								before.length, before.length + next.text.length) == next.text)
+							{
+								nextMatch = {index: before.length, text: next.text};
+							}
+						}
+						else
+						{
+							lblMatchPos = (next != null) ? next.index : Infinity;
+							nextMatch = next;
+						}
 					}
 					
 					searchInput.style.backgroundColor = search(false, true) ? '' : notFoundColor;
@@ -14339,7 +14956,7 @@ var FindWindow = function(ui, x, y, w, h, withReplace)
 			{
 				if (graph.isEnabled() && lblMatch != null && lastFound != null)
 				{
-					replaceMatch(lastFound.cell);
+					replaceMatch(lastFound);
 					replaceFindBtn.setAttribute('disabled', 'disabled');
 					replaceBtn.setAttribute('disabled', 'disabled');
 				}
@@ -14382,27 +14999,54 @@ var FindWindow = function(ui, x, y, w, h, withReplace)
 			graph.getModel().beginUpdate();
 			try
 			{
-				var safeguard = 0;
+				//Replaces all matches of each label that the search finds
+				//in a single pass (see replaceAllInCell) and counts them.
+				//Each cell that changes nothing (eg. a match of the data, an
+				//ID or the empty label of a connector without a value with
+				//^$ and no replacement) is counted as one match. Only the
+				//labels that were changed count towards the limit of 100, so
+				//that such cells do not stop Replace All before the labels
+				//that it changes. The scan ends where it reaches a cell that
+				//it has seen (seen below), and after 1000 cells that change
+				//nothing, as each search scans the page from its start:
+				//tolerance, the labels after them stay as they are (1000
+				//took half a second on a page of 12000 cells).
+				var count = 0;
+				var changed = 0;
+				var str = searchInput.value.toLowerCase();
+				var re = new RegExp((regexInput.checked) ? str :
+					str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+				var attrs = [];
 
 				//Uses the cells as keys since IDs are only unique in a page
-				var seen = new Map();
+				var seen = new Set();
 
-				while (search(false, true, true) && safeguard < 100)
+				while (search(false, true, true) && changed < 100 &&
+					count - changed < 1000)
 				{
 					var cell = lastFound.cell;
 
-					if (seen.has(cell) && seen.get(cell) >= lblMatchPos)
+					if (seen.has(cell))
 					{
 						break;
 					}
 
-					seen.set(cell, lblMatchPos);
-					
+					seen.add(cell);
+
 					if (graph.isCellEditable(cell))
 					{
-						replaceMatch(cell);
-						safeguard++;
+						var n = replaceAllInCell(cell, re, attrs);
+						count += Math.max(n, 1);
+
+						if (n > 0)
+						{
+							changed++;
+						}
 					}
+
+					//The search goes on at the next cell, as no match of
+					//this label is after its end (see search)
+					lblMatchPos = Infinity;
 				}
 				
 				if (currentPage != ui.currentPage)
@@ -14410,7 +15054,7 @@ var FindWindow = function(ui, x, y, w, h, withReplace)
 					ui.editor.graph.model.execute(new SelectPage(ui, currentPage));
 				}
 				
-				mxUtils.write(replAllNotif, mxResources.get('matchesRepl', [safeguard]));
+				mxUtils.write(replAllNotif, mxResources.get('matchesRepl', [count]));
 				countLabel.innerText = '';
 			}
 			catch (e)
@@ -14458,6 +15102,32 @@ var FindWindow = function(ui, x, y, w, h, withReplace)
 		btnsCont.appendChild(replAllNotif);
 	}
 	
+	//Enter searches when it is released in the field after it was pressed
+	//there: the release of an Enter that was pressed elsewhere (eg. the one
+	//that ran Find … in Diagram of the omnibox, which moves the focus to the
+	//field) would find the next match. 229 is the Enter that ends the
+	//composition of an input method, which is released as 13. Shift+Enter
+	//finds the previous match where Shift was down when Enter was pressed,
+	//also if Shift is released before Enter. enterPending is true while the
+	//search of an Enter waits for its timeout (cleared by hide and Reset).
+	var enterDown = false;
+	var enterBackwards = false;
+	var enterPending = false;
+
+	mxEvent.addListener(searchInput, 'keydown', function(evt)
+	{
+		if (evt.keyCode == 13 || evt.keyCode == 229)
+		{
+			enterDown = true;
+			enterBackwards = mxEvent.isShiftDown(evt);
+		}
+	});
+
+	mxEvent.addListener(searchInput, 'blur', function()
+	{
+		enterDown = false;
+	});
+
 	mxEvent.addListener(searchInput, 'keyup', function(evt)
 	{
 		// Ctrl or Cmd keys
@@ -14471,8 +15141,17 @@ var FindWindow = function(ui, x, y, w, h, withReplace)
 			// Escape closes window
 			action.funct();
 		}
-		else
+		else if ((evt.keyCode == 16 || evt.keyCode == 18) && enterPending)
 		{
+			// Shift and Alt keep a pending search of Enter: their release in
+			// the same frame as Enter (Shift+Enter) cancelled it. Otherwise
+			// their release is typing below, as an input method may commit
+			// text then (eg. Shift in Microsoft Pinyin).
+		}
+		else if (evt.keyCode != 13 || enterDown)
+		{
+			enterDown = enterDown && evt.keyCode != 13;
+			enterPending = false;
 			window.clearTimeout(searchThread);
 
 			//Searches after a delay while typing since searching all pages
@@ -14480,7 +15159,8 @@ var FindWindow = function(ui, x, y, w, h, withReplace)
 			if (lastSearch != searchInput.value.toLowerCase() || evt.keyCode == 13)
 			{
 				//Shift+Enter finds the previous match
-				var backwards = evt.keyCode == 13 && mxEvent.isShiftDown(evt);
+				var backwards = evt.keyCode == 13 && enterBackwards;
+				enterPending = evt.keyCode == 13;
 
 				searchThread = window.setTimeout(function()
 				{
@@ -14500,8 +15180,7 @@ var FindWindow = function(ui, x, y, w, h, withReplace)
 		}
 	});
 
-	this.window = new mxWindow(mxResources.get('find') + ((withReplace) ?
-		'/' + mxResources.get('replace') : ''),
+	this.window = new mxWindow(mxResources.get((withReplace) ? 'findReplace' : 'find'),
 		div, x, y, w, h, true, true);
 	this.window.destroyOnClose = false;
 	this.window.setMaximizable(false);
@@ -14544,7 +15223,9 @@ var FindWindow = function(ui, x, y, w, h, withReplace)
 	this.window.addListener('hide', function()
 	{
 		window.clearTimeout(searchThread);
+		enterPending = false;
 		htmlLabelText.clear();
+		setShapeKind(false);
 	});
 	
 	if (withReplace)
@@ -14557,8 +15238,22 @@ var FindWindow = function(ui, x, y, w, h, withReplace)
 		ui.removeListener(updateReplBtns);
 	});
 
-	this.doSearch = function(searchTerms)
+	//Searches the given terms, the shapes of the kind that they name from
+	//the first one if shapeKind is true (see setShapeKind)
+	this.doSearch = function(searchTerms, shapeKind)
 	{
+		setShapeKind(shapeKind == true);
+
+		if (shapeKind)
+		{
+			//Each new kind is searched on all pages, as the omnibox counts them
+			allPagesInput.checked = ui.pages != null && ui.pages.length > 1;
+			shapeKindTokens = Object.create(null);
+			lastSearch = null;
+			lastFound = null;
+			allChecked = false;
+		}
+
 		searchInput.focus();
 		searchInput.value = searchTerms;
 		btn.click();
@@ -15022,7 +15717,9 @@ var FreehandWindow = function(editorUi, x, y, w, h, withBrush)
 		color: (withBrush) ? btn : null, brushSize: (withBrush) ? brushSize : null,
 		start: startBtn};
 
-	this.window = new mxWindow(mxResources.get('freehand'), div, x, y, w, h, true, true);
+	// Draw, the name of the command, with Freehand as its first mode (Kym, 17
+	// December 2026, docs/fusion-glossary.md)
+	this.window = new mxWindow(mxResources.get('draw'), div, x, y, w, h, true, true);
 	this.window.destroyOnClose = false;
 	this.window.setMaximizable(false);
 	this.window.setResizable(false);
@@ -15039,11 +15736,12 @@ var FreehandWindow = function(editorUi, x, y, w, h, withBrush)
 	 * Returns true if the window can be hidden while drawing goes on. Not in
 	 * the Tie mode: each tie is selected (TieTool), and in Fusion a selection
 	 * on a phone puts the format bar in the place of Draw and Done, so with
-	 * the window hidden nothing was left to end drawing.
+	 * the window hidden nothing was left to end drawing. Not in Fusion, which
+	 * has Show in toolbar instead (EditorUi.isFreehandHideEnabled).
 	 */
 	this.canHideOptions = function()
 	{
-		return this.isDrawing() && getActiveMode() != 'tie';
+		return this.isDrawing() && getActiveMode() != 'tie' && editorUi.isFreehandHideEnabled();
 	};
 
 	// True while Hide hides the window (hideOptions): only that hide keeps
@@ -15071,8 +15769,6 @@ var FreehandWindow = function(editorUi, x, y, w, h, withBrush)
 				hidingOptions = false;
 			}
 
-			// Fusion shows Draw in its tool pill from now on (isSimpleDrawInPill)
-			editorUi.fireEvent(new mxEventObject('freehandOptionsHidden'));
 			this.updateHandle();
 		}
 	};
@@ -15150,8 +15846,8 @@ var FreehandWindow = function(editorUi, x, y, w, h, withBrush)
 		{
 			handle = document.createElement('button');
 			handle.setAttribute('type', 'button');
-			handle.setAttribute('title', mxResources.get('freehand'));
-			handle.setAttribute('aria-label', mxResources.get('freehand'));
+			handle.setAttribute('title', mxResources.get('draw'));
+			handle.setAttribute('aria-label', mxResources.get('draw'));
 			handle.setAttribute('aria-expanded', 'false');
 			handle.className = 'geFreehandHandle';
 
@@ -15245,6 +15941,9 @@ var FreehandWindow = function(editorUi, x, y, w, h, withBrush)
 
 		startBtn.setAttribute('title', mxResources.get(drawing ? 'stopDrawing' : 'startDrawing') + ' (X)');
 		startBtn.className = 'geBtn' + (drawing ? ' gePrimaryBtn' : '');
+
+		// Draw (Freehand) in a menu that stays open follows drawing
+		editorUi.updateMenuToggles();
 	});
 
 	graph.addListener('freehandStateChanged', updateButton);
@@ -15270,6 +15969,7 @@ var FreehandWindow = function(editorUi, x, y, w, h, withBrush)
 		this.updateHandle();
 		updateTitlePadding();
 		this.window.fit();
+		editorUi.updateMenuToggles();
 	}));
 	
 	// Closing the window ends drawing, Hide does not (hideOptions)
@@ -15279,6 +15979,8 @@ var FreehandWindow = function(editorUi, x, y, w, h, withBrush)
 		{
 			this.stopDrawing();
 		}
+
+		editorUi.updateMenuToggles();
 	}));
 	
 	// Stops drawing if the window is destroyed (eg. after a theme change)
@@ -15341,7 +16043,7 @@ var AdaptiveColorsWindow = function(editorUi, x, y, w, h)
 		null, null, null, true);
 	div.appendChild(section);
 
-	var btn = mxUtils.button(mxResources.get('removeIt', [mxResources.get('userDefined')]), function()
+	var btn = mxUtils.button(mxResources.get('removeUserDefined'), function()
 	{
 		editorUi.removeUserDefinedDarkColors((graph.isSelectionEmpty()) ?
 			graph.getVerticesAndEdges() : graph.getSelectionCells(),
@@ -18036,7 +18738,7 @@ var AnimationDialog = function(editorUi, x, y, w, h, opts)
 	{
 		advancedText.textContent = '';
 		mxUtils.write(advancedText, mxResources.get('editText',
-			null, 'Edit Text'));
+			null, 'Edit text'));
 	};
 	applyAdvancedText();
 	staticRefreshers.push(applyAdvancedText);
@@ -18427,18 +19129,18 @@ var AnimationDialog = function(editorUi, x, y, w, h, opts)
 		if (key == 'fadeTo')
 		{
 			var v = step.fadeTo.value;
-			if (v === 1) return {icon: 'transition_fade', text: T('fadeIn', 'Fade In')};
-			if (v === 0) return {icon: 'transition_dissolve', text: T('fadeOut', 'Fade Out')};
-			return {icon: 'invert_colors', text: T('fadeTo', 'Fade To')};
+			if (v === 1) return {icon: 'transition_fade', text: T('fadeIn', 'Fade in')};
+			if (v === 0) return {icon: 'transition_dissolve', text: T('fadeOut', 'Fade out')};
+			return {icon: 'invert_colors', text: T('fadeTo', 'Fade to')};
 		}
 
 		// Flow direction surfaces in the label so the row is readable
 		// without inspecting the inline select control.
 		if (key == 'flow')
 		{
-			if (step.flow.start === true) return {icon: 'conversion_path', text: T('flowOn', 'Flow On')};
-			if (step.flow.start === false) return {icon: 'conversion_path_off', text: T('flowOff', 'Flow Off')};
-			return {icon: 'conversion_path', text: T('flowToggle', 'Flow Toggle')};
+			if (step.flow.start === true) return {icon: 'conversion_path', text: T('flowOn', 'Flow on')};
+			if (step.flow.start === false) return {icon: 'conversion_path_off', text: T('flowOff', 'Flow off')};
+			return {icon: 'conversion_path', text: T('flowToggle', 'Flow toggle')};
 		}
 
 		// Generic fallback: read icon/label from the SCHEMAS catalogue so
@@ -18930,13 +19632,29 @@ var AnimationDialog = function(editorUi, x, y, w, h, opts)
 			var rows = stepList.querySelectorAll('div');
 			for (var i = 0; i < rows.length; i++)
 			{
-				rows[i].style.borderTop = '';
-				rows[i].style.borderBottom = '';
+				setDropLine(rows[i], null);
 			}
 			dragState = null;
 		});
 
 		return handle;
+	};
+
+	// Shows the line where a dragged step lands above (before) or below
+	// (after) the given row, or none (null): inline, and as the classes
+	// geAnimationStepDropBefore and geAnimationStepDropAfter for layouts whose
+	// rows have a border of their own (the Rules template, RulesLayout.js)
+	var setDropLine = function(row, where)
+	{
+		var color = 'light-dark(var(--focus-color), var(--dark-focus-color))';
+		row.style.borderTop = (where == 'before') ? '2px solid ' + color : '';
+		row.style.borderBottom = (where == 'after') ? '2px solid ' + color : '';
+
+		if (row.classList != null)
+		{
+			row.classList.toggle('geAnimationStepDropBefore', where == 'before');
+			row.classList.toggle('geAnimationStepDropAfter', where == 'after');
+		}
 	};
 
 	var attachDropTarget = function(row, targetIndex)
@@ -18953,8 +19671,7 @@ var AnimationDialog = function(editorUi, x, y, w, h, opts)
 			// No-op zone: dropping in the slot the source already occupies.
 			if (insertAt == s || insertAt == s + 1)
 			{
-				row.style.borderTop = '';
-				row.style.borderBottom = '';
+				setDropLine(row, null);
 				return;
 			}
 
@@ -18966,25 +19683,12 @@ var AnimationDialog = function(editorUi, x, y, w, h, opts)
 			}
 
 			row._dropInsertAt = insertAt;
-
-			var color = 'light-dark(var(--focus-color), var(--dark-focus-color))';
-
-			if (insertAfter)
-			{
-				row.style.borderTop = '';
-				row.style.borderBottom = '2px solid ' + color;
-			}
-			else
-			{
-				row.style.borderBottom = '';
-				row.style.borderTop = '2px solid ' + color;
-			}
+			setDropLine(row, (insertAfter) ? 'after' : 'before');
 		});
 
 		row.addEventListener('dragleave', function()
 		{
-			row.style.borderTop = '';
-			row.style.borderBottom = '';
+			setDropLine(row, null);
 		});
 
 		row.addEventListener('drop', function(e)
@@ -18992,8 +19696,7 @@ var AnimationDialog = function(editorUi, x, y, w, h, opts)
 			if (dragState == null) return;
 			e.preventDefault();
 			e.stopPropagation();
-			row.style.borderTop = '';
-			row.style.borderBottom = '';
+			setDropLine(row, null);
 
 			var s = dragState.sourceIndex;
 			var insertAt = (row._dropInsertAt != null) ?
@@ -20405,7 +21108,7 @@ var AnimationDialog = function(editorUi, x, y, w, h, opts)
 				tail.appendChild(msLbl);
 			}
 
-			// "Use Current" affordance for viewbox — re-captures the
+			// "Use current" affordance for viewbox — re-captures the
 			// current canvas viewport into the action's x/y/width/height.
 			// Picker-time defaults already pre-fill these, but the user
 			// often pans/zooms after adding the step and wants to update
@@ -20679,7 +21382,7 @@ var AnimationDialog = function(editorUi, x, y, w, h, opts)
 	deleteAllOpt.className = 'geDeleteOpt';
 	deleteAllOpt.textContent = mxResources.get('deleteAll');
 	pickerL10n.push({el: deleteAllOpt, prop: 'textContent',
-		key: 'deleteAll', fallback: 'Delete All'});
+		key: 'deleteAll', fallback: 'Delete all'});
 	dangerGroup.appendChild(deleteAllOpt);
 	pickSelect.appendChild(dangerGroup);
 
@@ -20891,7 +21594,7 @@ var AnimationDialog = function(editorUi, x, y, w, h, opts)
 
 		if (!key) return;
 
-		// Destructive "Delete All" entry — guarded by editorUi.confirm
+		// Destructive "Delete all" entry — guarded by editorUi.confirm
 		// since it can't be undone (the dialog's data is the source of
 		// truth; once cleared, the previous list is gone).
 		if (key == '__deleteAll__')
@@ -21445,7 +22148,7 @@ var AnimationDialog = function(editorUi, x, y, w, h, opts)
 	// Unsaved-changes prompt — delegates to the shared confirm dialog (the
 	// same "All changes will be lost!" prompt shown on file close) so every
 	// dialog is consistent. The primary "Cancel" keeps this dialog open; the
-	// secondary "Discard Changes" discards and closes the window. The close X
+	// secondary "Discard changes" discards and closes the window. The close X
 	// auto-saves and skips this entirely.
 	var showUnsavedPrompt = function()
 	{
@@ -21609,6 +22312,14 @@ var AnimationDialog = function(editorUi, x, y, w, h, opts)
 	// via the menu/persistence path.
 	this.window.setVisible(true);
 
+	// The Rules template of Fusion in the Classic skin where the feature
+	// animationDialog is on (RulesLayout.js; Fusion lays it out in
+	// SimpleRules.js after this constructor)
+	if (typeof editorUi.installAnimationLayout === 'function')
+	{
+		editorUi.installAnimationLayout(this, this.controls.cells);
+	}
+
 	// Clamp into the viewport after layout settles. setVisible() (and the
 	// page-mode restoreWindowState that runs right after construction) place
 	// the window at a fixed position/size without checking the viewport, so
@@ -21732,30 +22443,30 @@ AnimationDialog.knownStyleKeys = null;
  * natural-language names map to the keys the actions need.
  */
 AnimationDialog.STYLE_KEYS = [
-	{key: 'strokeWidth', label: 'linewidth', fallback: 'Line Width'},
-	{key: 'strokeColor', label: 'strokeColor', fallback: 'Line Color'},
-	{key: 'fillColor', label: 'fillColor', fallback: 'Fill Color'},
+	{key: 'strokeWidth', label: 'linewidth', fallback: 'Line width'},
+	{key: 'strokeColor', label: 'strokeColor', fallback: 'Line color'},
+	{key: 'fillColor', label: 'fillColor', fallback: 'Fill color'},
 	{key: 'gradientColor', label: 'gradient', fallback: 'Gradient'},
 	{key: 'opacity', label: 'opacity', fallback: 'Opacity'},
-	{key: 'fontColor', label: 'fontColor', fallback: 'Font Color'},
-	{key: 'fontSize', label: 'fontSize', fallback: 'Font Size'},
-	{key: 'fontFamily', label: 'fontFamily', fallback: 'Font Family'},
+	{key: 'fontColor', label: 'fontColor', fallback: 'Font color'},
+	{key: 'fontSize', label: 'fontSize', fallback: 'Font size'},
+	{key: 'fontFamily', label: 'fontFamily', fallback: 'Font family'},
 	{key: 'fontStyle', label: function()
 	{
 		return mxResources.get('font') + ': 1 ' + mxResources.get('bold') +
 			', 2 ' + mxResources.get('italic') + ', 4 ' + mxResources.get('underline');
 	}},
-	{key: 'textOpacity', label: 'textOpacity', fallback: 'Text Opacity'},
-	{key: 'labelBackgroundColor', label: 'backgroundColor', fallback: 'Background Color'},
-	{key: 'labelBorderColor', label: 'borderColor', fallback: 'Border Color'},
+	{key: 'textOpacity', label: 'textOpacity', fallback: 'Text opacity'},
+	{key: 'labelBackgroundColor', label: 'backgroundColor', fallback: 'Background color'},
+	{key: 'labelBorderColor', label: 'borderColor', fallback: 'Border color'},
 	{key: 'align', label: 'align', fallback: 'Align'},
 	{key: 'spacing', label: 'spacing', fallback: 'Spacing'},
 	{key: 'dashed', label: 'dashed', fallback: 'Dashed'},
 	{key: 'rounded', label: 'rounded', fallback: 'Rounded'},
 	{key: 'curved', label: 'curved', fallback: 'Curved'},
-	{key: 'startArrow', label: 'linestart', fallback: 'Line Start'},
-	{key: 'endArrow', label: 'lineend', fallback: 'Line End'},
-	{key: 'flowAnimation', label: 'flowAnimation', fallback: 'Flow Animation'},
+	{key: 'startArrow', label: 'linestart', fallback: 'Line start'},
+	{key: 'endArrow', label: 'lineend', fallback: 'Line end'},
+	{key: 'flowAnimation', label: 'flowAnimation', fallback: 'Flow animation'},
 	{key: 'shadow', label: 'shadow', fallback: 'Shadow'},
 	{key: 'glass', label: 'glass', fallback: 'Glass'},
 	{key: 'sketch', label: 'sketch', fallback: 'Sketch'},
@@ -21879,7 +22590,7 @@ AnimationDialog.canonicalStyleKey = function(value)
 
 /**
  * Strips case and separators so a style key can be compared with its
- * human-readable label ("textOpacity" vs "Text Opacity"). Used to drop
+ * human-readable label ("textOpacity" vs "Text opacity"). Used to drop
  * datalist labels that only repeat the key.
  */
 AnimationDialog.normalizeStyleLabel = function(value)
@@ -21922,7 +22633,7 @@ var CustomGitLabUrlWarningDialog = function(editorUi, requestedUrl)
 
 	var hd = document.createElement('h3');
 	mxUtils.write(hd, mxResources.get('customGitlabUrlTitle', null,
-		'Custom GitLab Server'));
+		'Custom GitLab server'));
 	div.appendChild(hd);
 
 	var p = document.createElement('p');
@@ -21955,6 +22666,12 @@ var CustomGitLabUrlWarningDialog = function(editorUi, requestedUrl)
 	var dlg = new CustomDialog(editorUi, div, null, null,
 		mxResources.get('close'), null, null, true);
 	this.container = dlg.container;
+
+	// The layout of the message of the theme (MessageTemplate.js)
+	if (editorUi != null && typeof editorUi.installMessageLayout === 'function')
+	{
+		editorUi.installMessageLayout(this, 'gitlab', arguments);
+	}
 };
 
 /**
@@ -22456,7 +23173,9 @@ var MoreShapesDialog = function(editorUi, expanded, entries)
 			}
 
 			applyUsedShapes(libs, cb.checked);
-			editorUi.sidebar.showEntries(libs.join(';'), cb.checked, true);
+			// The first library that was off is opened, scrolled into view and
+			// flashed at its place in Fusion and Simple (revealNewLibrary)
+			editorUi.sidebar.showEntriesAndReveal(libs.join(';'), cb.checked, true);
 			editorUi.setSidebarTitles(labels.checked, cb.checked);
 		});
 		applyBtn.className = 'geBtn gePrimaryBtn';
@@ -22629,7 +23348,7 @@ var MoreShapesDialog = function(editorUi, expanded, entries)
 			}
 
 			applyUsedShapes(libs, cb.checked);
-			editorUi.sidebar.showEntries((libs.length > 0) ? libs.join(';') : '', cb.checked);
+			editorUi.sidebar.showEntriesAndReveal((libs.length > 0) ? libs.join(';') : '', cb.checked);
 	    	editorUi.hideDialog();
 		});
 		applyBtn.className = 'geBtn gePrimaryBtn';
@@ -22754,7 +23473,7 @@ MoreShapesDialog.normalize = function(text)
  * checkboxes (no switches) and the buttons of the dialog in their order
  * (Editor.cancelFirst). A skin has the classes of the parts (footer is
  * optional), switches (the checkboxes are switches) and the builders
- * formatTitle, createIcon (with a fallback), createIconButton,
+ * createIcon (with a fallback), createIconButton,
  * createSectionHead, nameWithDetail, normalize, prepare (before the layout),
  * isSearchFocused (if the search takes the focus) and isCancelFirst (the
  * order of the buttons).
@@ -22773,13 +23492,6 @@ MoreShapesDialog.skins.classic = {
 		options: 'geShapesDlgOptions', option: 'geShapesDlgOption',
 		footer: 'geBrowserFooter geShapesDlgFooter'},
 	switches: false,
-	/**
-	 * Returns the given title as it is.
-	 */
-	formatTitle: function(title)
-	{
-		return title;
-	},
 	/**
 	 * Returns a new glyph of the given name (TemplateBrowser.glyphs or
 	 * MoreShapesDialog.glyphs), else of the fallback: a mask in the color of
@@ -23127,7 +23839,7 @@ MoreShapesDialog.createLayout = function(ui, dlg, skin)
 	var head = document.createElement('div');
 	head.className = classes.head;
 	var h3 = document.createElement('h3');
-	mxUtils.write(h3, skin.formatTitle(mxResources.get('moreShapes')));
+	mxUtils.write(h3, mxResources.get('moreShapes'));
 	head.appendChild(h3);
 	var sub = document.createElement('div');
 	sub.className = classes.subtitle;
@@ -27023,7 +27735,7 @@ var StyleRulesDialog = function(editorUi)
 	var div = document.createElement('div');
 
 	var hd = document.createElement('h3');
-	mxUtils.write(hd, mxResources.get('styleRules', null, 'Style Rules'));
+	mxUtils.write(hd, mxResources.get('styleRules', null, 'Style rules'));
 	div.appendChild(hd);
 
 	var hint = document.createElement('div');
@@ -27387,7 +28099,7 @@ var StyleRulesDialog = function(editorUi)
 			updateCount();
 		});
 
-		var title = mxResources.get('colorScale', null, 'Color Scale');
+		var title = mxResources.get('colorScale', null, 'Color scale');
 		var stops = createGroup();
 		stops.style.marginLeft = '0';
 		row.appendChild(stops);
@@ -27795,7 +28507,7 @@ var StyleRulesDialog = function(editorUi)
 	mxEvent.addListener(list, 'input', checkCards);
 	mxEvent.addListener(list, 'change', checkCards);
 
-	var addBtn = mxUtils.button(mxResources.get('addRule', null, 'Add Rule'), function()
+	var addBtn = mxUtils.button(mxResources.get('addRule', null, 'Add rule'), function()
 	{
 		if (shown < Graph.maxStyleRules)
 		{
@@ -27832,7 +28544,7 @@ var StyleRulesDialog = function(editorUi)
 	};
 
 	// Writes the rules like OK and inserts their legend in the same edit
-	var legendBtn = mxUtils.button(mxResources.get('insertLegend', null, 'Insert Legend'), function()
+	var legendBtn = mxUtils.button(mxResources.get('insertLegend', null, 'Insert legend'), function()
 	{
 		var error = validate();
 
@@ -27984,7 +28696,7 @@ StyleRulesDialog.operatorLabels = {'=': '=', '!=': '≠', '<': '<', '<=': '≤',
  */
 StyleRulesDialog.operatorKeys = {contains: ['contains', 'contains'],
 	empty: ['isEmpty', 'is empty'], notEmpty: ['isNotEmpty', 'is not empty'],
-	scale: ['colorScale', 'Color Scale']};
+	scale: ['colorScale', 'Color scale']};
 
 /**
  * Returns the label of the given style key (see Format.getStyleRuleKeyLabel).
@@ -28525,7 +29237,7 @@ var DataSourcesDialog = function(editorUi)
 	var div = document.createElement('div');
 
 	var hd = document.createElement('h3');
-	mxUtils.write(hd, mxResources.get('dataSources', null, 'Data Sources'));
+	mxUtils.write(hd, mxResources.get('dataSources', null, 'Data sources'));
 	div.appendChild(hd);
 
 	var hint = document.createElement('div');
@@ -28604,7 +29316,7 @@ var DataSourcesDialog = function(editorUi)
 		var info = document.createElement('div');
 		info.className = 'geDialogHint';
 		info.style.marginTop = '6px';
-		mxUtils.write(info, mxResources.get('keyColumn', null, 'Key Column') + ': ' + source.key +
+		mxUtils.write(info, mxResources.get('keyColumn', null, 'Key column') + ': ' + source.key +
 			' · ' + mxResources.get('columns', null, 'Columns') + ': ' + source.columns.join(', ') +
 			' · ' + mxResources.get('shapes') + ': ' + ((linked != null) ? linked.length : 0));
 		card.appendChild(info);
@@ -28666,7 +29378,7 @@ var DataSourcesDialog = function(editorUi)
 		DataSourcesDialog.fit(div);
 	};
 
-	var addBtn = mxUtils.button(mxResources.get('addSource', null, 'Add Source'), function()
+	var addBtn = mxUtils.button(mxResources.get('addSource', null, 'Add source'), function()
 	{
 		showSourceDialog(null);
 	});
@@ -28675,7 +29387,7 @@ var DataSourcesDialog = function(editorUi)
 	addBtn.style.marginLeft = '0';
 	div.appendChild(addBtn);
 
-	var refreshBtn = mxUtils.button(mxResources.get('refreshAll', null, 'Refresh All'), function()
+	var refreshBtn = mxUtils.button(mxResources.get('refreshAll', null, 'Refresh all'), function()
 	{
 		refresh(null);
 	});
@@ -28774,7 +29486,7 @@ var DataSourceDialog = function(editorUi, source, done)
 
 	var hd = document.createElement('h3');
 	mxUtils.write(hd, (source != null) ? mxResources.get('edit') :
-		mxResources.get('addSource', null, 'Add Source'));
+		mxResources.get('addSource', null, 'Add source'));
 	div.appendChild(hd);
 
 	var createRow = function(parent, label, className)
@@ -28834,7 +29546,7 @@ var DataSourceDialog = function(editorUi, source, done)
 	div.appendChild(options);
 
 	var keySelect = document.createElement('select');
-	createRow(options, mxResources.get('keyColumn', null, 'Key Column')).appendChild(keySelect);
+	createRow(options, mxResources.get('keyColumn', null, 'Key column')).appendChild(keySelect);
 
 	var columnsDiv = document.createElement('div');
 	columnsDiv.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px 14px;flex:1;min-width:0;';
@@ -28842,8 +29554,8 @@ var DataSourceDialog = function(editorUi, source, done)
 		'geDialogFormRow geDialogFormRowTop').appendChild(columnsDiv);
 
 	var missingSelect = document.createElement('select');
-	var missingModes = [['delete', 'deleteShapes', 'Delete Shapes'],
-		['fade', 'fadeShapes', 'Fade Shapes'], ['keep', 'keepShapes', 'Keep Shapes']];
+	var missingModes = [['delete', 'deleteShapes', 'Delete shapes'],
+		['fade', 'fadeShapes', 'Fade shapes'], ['keep', 'keepShapes', 'Keep shapes']];
 
 	for (var i = 0; i < missingModes.length; i++)
 	{
@@ -28854,14 +29566,14 @@ var DataSourceDialog = function(editorUi, source, done)
 	}
 
 	missingSelect.value = (source != null) ? source.missing : 'delete';
-	createRow(options, mxResources.get('missingRows', null, 'Missing Rows')).appendChild(missingSelect);
+	createRow(options, mxResources.get('missingRows', null, 'Missing rows')).appendChild(missingSelect);
 
 	// Shapes of the rows: linked by a property, generated or none
 	var shapesRow = createRow(options, mxResources.get('shapes'));
 	var shapesSelect = document.createElement('select');
 	shapesSelect.style.flex = '0 1 auto';
-	var shapesModes = [['link', 'linkShapes', 'Link Shapes'],
-		['generate', 'generateShapes', 'Generate Shapes'], ['none', 'none', 'None']];
+	var shapesModes = [['link', 'linkShapes', 'Link shapes'],
+		['generate', 'generateShapes', 'Generate shapes'], ['none', 'none', 'None']];
 
 	for (var i = 0; i < shapesModes.length; i++)
 	{
