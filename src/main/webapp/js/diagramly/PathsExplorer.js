@@ -31,7 +31,7 @@ function PathsExplorer(editorUi) {
 	this.minVisited = 1;
 	this.speed = 1;
 
-	this.route = true;
+	this.race = false;
 	this.stat = false;
 
 	this.setStatus = PathsExplorer.prototype.setStatus.bind(this);
@@ -45,7 +45,7 @@ function PathsExplorer(editorUi) {
 
 	this.graphChange = PathsExplorer.prototype.graphChange.bind(this);
 	this.statChange = PathsExplorer.prototype.statChange.bind(this);
-	this.routeChange = PathsExplorer.prototype.routeChange.bind(this);
+	this.raceChange = PathsExplorer.prototype.raceChange.bind(this);
 	this.maxDepthChange = PathsExplorer.prototype.maxDepthChange.bind(this);
 	this.maxVisitedChange = PathsExplorer.prototype.maxVisitedChange.bind(this);
 	this.speedChange = PathsExplorer.prototype.speedChange.bind(this);
@@ -157,7 +157,7 @@ PathsExplorer.prototype.playChange = function () {
 			this.playRemaining = this.playRemaining - Math.ceil(performance.now() - this.playAt);
 			document.getElementById('pePlayLabel').innerHTML = this.playButtonLabel;
 
-			this.setStatus(this.getPlayStatus('Paused ' + (this.isRoute() ? 'routes' : 'race') + ' for', this.pathArrays, this.playSample, this.pathLimit, Math.round(this.playRemaining / 1000)));
+			this.setStatus(this.getPlayStatus('Paused ' + (this.isRace() ? 'race' : 'routes' ) + ' for', this.pathArrays, this.playSample, this.pathLimit, Math.round(this.playRemaining / 1000)));
 		} else {
 			svgElement.unpauseAnimations();
 
@@ -176,9 +176,9 @@ PathsExplorer.prototype.playChange = function () {
 			document.getElementById('pePlayLabel').innerHTML = this.pauseButtonLabel;
 
 			this.setStatus(
-				this.getPlayStatus('Playing ' + (this.isRoute() ? 'routes' : 'race') + ' for', this.pathArrays, this.playSample, this.pathLimit, Math.round(this.playRemaining / 1000)),
+				this.getPlayStatus('Playing ' + (this.isRace() ? 'race' : 'routes' ) + ' for', this.pathArrays, this.playSample, this.pathLimit, Math.round(this.playRemaining / 1000)),
 				Math.round(this.playRemaining / 1000),
-				this.getPlayStatus('Play ' + (this.isRoute() ? 'routes' : 'race') + ' ended for', this.pathArrays, this.playSample, this.pathLimit, this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed)));
+				this.getPlayStatus('Play ' + (this.isRace() ? 'race' : 'routes' ) + ' ended for', this.pathArrays, this.playSample, this.pathLimit, this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed)));
 		}
 		return;
 	}
@@ -212,9 +212,9 @@ PathsExplorer.prototype.playChange = function () {
 
 	if (this.pathArrays !== null) {
 		this.setStatus(
-			this.getPlayStatus('Playing ' + (this.isRoute() ? 'routes' : 'race') + ' for', this.pathArrays, this.playSample, this.pathLimit, this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed)),
+			this.getPlayStatus('Playing ' + (this.isRace() ? 'race' : 'routes' ) + ' for', this.pathArrays, this.playSample, this.pathLimit, this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed)),
 			this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed),
-			this.getPlayStatus('Play ' + (this.isRoute() ? 'routes' : 'race') + ' ended for', this.pathArrays, this.playSample, this.pathLimit, this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed)));
+			this.getPlayStatus('Play ' + (this.isRace() ? 'race' : 'routes' ) + ' ended for', this.pathArrays, this.playSample, this.pathLimit, this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed)));
 
 		// Play timer start
 		this.play = setTimeout(() => {
@@ -235,7 +235,7 @@ PathsExplorer.prototype.playChange = function () {
  * Play status 
  */
 PathsExplorer.prototype.getPlayMaxDuration = function (pathArrays, routeDuration, raceDuration, speed) {
-	if (this.isRoute()) {
+	if (this.isRace()) {
 		return Math.round(((routeDuration / speed) + (200 / speed / 1000)) * pathArrays.play.paths.length);
 	}
 	return Math.round(pathArrays.play.maxDuration + Math.max(Math.round(raceDuration / speed * 1000), 1) / 1000);
@@ -317,7 +317,7 @@ PathsExplorer.prototype.stopChange = function () {
 			svgElement.unpauseAnimations();
 		}
 		svgElement.setCurrentTime(this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed));
-		this.setStatus(this.getPlayStatus('Stop ' + (this.isRoute() ? 'routes' : 'race') + ' for', this.pathArrays, this.playSample, this.pathLimit, this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed)));
+		this.setStatus(this.getPlayStatus('Stop ' + (this.isRace() ? 'race' : 'routes' ) + ' for', this.pathArrays, this.playSample, this.pathLimit, this.getPlayMaxDuration(this.pathArrays, this.routeDuration, this.raceDuration, this.speed)));
 	} else {
 		this.setStatus('Nothing to stop');
 	}
@@ -352,12 +352,12 @@ PathsExplorer.prototype.walkAnimate = function () {
 
 	const playLabel = document.getElementById('pePlayLabel');
 	const statCheckboxLabel = document.getElementById('peStatCheckboxLabel');
-	const routeCheckboxLabel = document.getElementById('peRouteCheckboxLabel');
+	const raceCheckboxLabel = document.getElementById('peRaceCheckBoxLabel');
 
 	this.walk = [];
 	this.walk.push(playLabel.animate(keyframe, options));
 	this.walk.push(statCheckboxLabel.animate(keyframe, options));
-	this.walk.push(routeCheckboxLabel.animate(keyframe, options));
+	this.walk.push(raceCheckboxLabel.animate(keyframe, options));
 
 	// Stop play on walk
 	const svgElement = this.getSvgElement();
@@ -397,8 +397,8 @@ PathsExplorer.prototype.clearWalk = function () {
 /**
  * Toggle rotues
  */
-PathsExplorer.prototype.routeChange = function (checked) {
-	this.route = checked;
+PathsExplorer.prototype.raceChange = function (checked) {
+	this.race = checked;
 	this.walkAnimate();
 };
 
@@ -435,19 +435,19 @@ PathsExplorer.prototype.setMinVisited = function (value) {
 };
 
 /**
- * Set route
+ * Set race
  */
-PathsExplorer.prototype.setRoute = function (value) {
-	const routeCheckbox = document.getElementById('peRouteCheckbox');
-	routeCheckbox.checked = value;
-	this.route = value;
+PathsExplorer.prototype.setRace = function (value) {
+	const raceCheckbox = document.getElementById('peRaceCheckBox');
+	raceCheckbox.checked = value;
+	this.race = value;
 };
 
 /**
- * Is route
+ * Is race
  */
-PathsExplorer.prototype.isRoute = function () {
-	return this.route;
+PathsExplorer.prototype.isRace = function () {
+	return this.race;
 };
 
 /**
@@ -595,7 +595,7 @@ PathsExplorer.prototype.addAction = function (editorUi) {
 PathsExplorer.prototype.addToolbarButton = function (toolbar) {
 	if (toolbar != null) {
 		const toolbarImage = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGhlaWdodD0iMjRweCIgdmlld0JveD0iMCAtOTYwIDk2MCA5NjAiIHdpZHRoPSIyNHB4IiBmaWxsPSIjMDAwMDAwIj48cGF0aCBkPSJNMjQwLTc2MEw3NjAtNDgwTDI0MC0yMDBaIiAvPjwvc3ZnPg==';
-		var pathsButton = toolbar.editorUi.addButton(toolbarImage, mxResources.get('paths'), mxUtils.bind(toolbar, function () {
+		var pathsButton = toolbar.editorUi.addButton(toolbarImage, mxResources.get('Play'), mxUtils.bind(toolbar, function () {
 			new PathsExplorer(this.editorUi).openDialog();
 		}), toolbar.container);
 		pathsButton.setAttribute('data-min-width', toolbar.minWidth - 120);
@@ -691,7 +691,7 @@ PathsExplorer.prototype.openDialog = function () {
 	this.container.appendChild(actions);
 
 	// Stats, routes, max depth, max visited and speed
-	const parameters = this.createParameters(this.statChange, this.routeChange, this.maxDepthChange, this.maxVisitedChange, this.speedChange);
+	const parameters = this.createParameters(this.statChange, this.raceChange, this.maxDepthChange, this.maxVisitedChange, this.speedChange);
 	this.container.appendChild(parameters);
 
 	// Zoom in, out and reset buttons
@@ -794,7 +794,7 @@ PathsExplorer.prototype.createActions = function (play, stop, close) {
 /**
  * Creates parameters
  */
-PathsExplorer.prototype.createParameters = function (statChange, routeChange, maxDepthChange, maxVisitedChange, speedChange) {
+PathsExplorer.prototype.createParameters = function (statChange, raceChange, maxDepthChange, maxVisitedChange, speedChange) {
 	const content = document.createElement('div');
 	content.classList.add('geFormatContent');
 	content.style.position = 'absolute';
@@ -806,7 +806,7 @@ PathsExplorer.prototype.createParameters = function (statChange, routeChange, ma
 
 	const checkBoxEntry = this.createEntry('Checkbox');
 	this.createCheckbox(checkBoxEntry, 'peStatCheckbox', 'Stats', statChange, this.stat);
-	this.createCheckbox(checkBoxEntry, 'peRouteCheckbox', 'Routes', routeChange, this.route);
+	this.createCheckbox(checkBoxEntry, 'peRaceCheckBox', 'Race', raceChange, this.race);
 	section.appendChild(checkBoxEntry);
 
 	const maxDepthEntry = this.createEntry("Max depth per path");
@@ -2355,7 +2355,7 @@ PathsExplorer.prototype.animatePlayPathArrays = function (svgElement, pathArrays
 		return false;
 	}
 
-	if (this.isRoute()) {
+	if (!this.isRace()) {
 		// Animate paths as routes
 		const routeScale = this.graph.view.scale;
 		const routeStroke = 5 * routeScale;

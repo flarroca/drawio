@@ -2,6 +2,8 @@
 
 ## Abstract
 
+Animate your draw.io diagrams to visualize the flow of the graph. Try https://flarroca.github.io/drawio, use the `▶` icon in the toolbar, or `View` > `Paths Explorer`, then press play to animate your graph. Use the `⭳` export button to download an animated SVG, change parameters to explore more, look at stats and the `Paths Outline`.
+
 ![epc](docs/Epc.svg)
 
 ![epc](docs/EpcRace.svg)
@@ -10,7 +12,7 @@
 
 draw.io is a configurable diagramming and whiteboarding application, jointly owned and developed by draw.io Ltd (previously named JGraph) and draw.io AG. 
 
-This is a GitHub fork of https://github.com/jgraph/drawio, created for the sole purpose of adding an extension to explore paths in diagram. Its a simple fullscreen modal to display the current editor diagram, to animate possible routes over a the SVG graph. 
+This is a GitHub fork of https://github.com/jgraph/drawio, created for the sole purpose of adding an extension to explore paths in diagram. Its a simple fullscreen modal to display the current editor diagram, to animate possible paths over a the SVG graph. 
 
 This extension do not change the source graph, only adds animation and stats over a clone of the graph. All the code is encapsulated within PathsExplorer.js and requires no changes to the rest of the draw.io codebase. For this reason, it can also be used as a draw.io plugin.
 
@@ -66,7 +68,14 @@ You can [try instead](https://flarroca.github.io/drawio) a fully functional copy
 
 ## Running
 
-- Try first https://flarroca.github.io/drawio  
+- Try first https://flarroca.github.io/drawio
+    - Create a new diagram (like `File` > `New` > `Flowcharts` > `EPC`)
+    - `View` > `Paths Explorer` (or the `▶` play icon in the toolbar)
+    - Press the `▶` button in `Paths Explorer` to play the animations
+    - Check `Route` to change the animation type and `▶` to play again
+    - Pause while playing, stop, and try to change paramenters
+    - Use the `⭳` export button to download an animated SVG
+    - Look at stats, legends and `Paths Outline` window
 
 - Fork this repository and publish the `extension` branch to GitHub Pages for an [editor](https://github.com/flarroca/drawio/blob/extension/src/main/webapp/index.html)
 
