@@ -6,9 +6,9 @@ Animate your draw.io diagrams to visualize the flow of the graph. Try https://fl
 
 ![EPC](docs/Epc.svg)
 
-![EPC](docs/EpcRace.svg) ![Lamp doesn't work race](docs/LampDoesntWorkRace.svg) 
+![EPC](docs/EpcRace.svg) ![Lamp doesn't work](docs/LampDoesntWork.svg)
 
- ![Cross Functional](docs/CrossFunctional.svg) ![Lamp doesn't work](docs/LampDoesntWork.svg)
+ ![Cross Functional](docs/CrossFunctional.svg) ![Lamp doesn't work race](docs/LampDoesntWorkRace.svg)
 
 ## About
 
